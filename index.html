@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="referrer" content="no-referrer">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://essenzialeboutique-81112-default-rtdb.europe-west1.firebasedatabase.app; object-src 'none'; base-uri 'none'; form-action 'self'">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Cruscotto Luxury B</title>
     <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0f1214" media="(prefers-color-scheme: dark)">
     <link rel="apple-touch-icon" href="icone/dashboard192.png?v=teal-20261209">
     <link rel="icon" type="image/png" sizes="192x192" href="icone/dashboard192.png?v=teal-20261209">
-    <link rel="stylesheet" href="style.css?v=uscite-v1-20261210">
+    <link rel="stylesheet" href="style.css?v=mobile-v1-20261210">
 </head>
 <body>
     <header class="topbar">
@@ -60,8 +60,6 @@
             </div>
             <h2>Operatori</h2>
             <div class="righe" id="lista-operatori"></div>
-            <h2>Prodotti più venduti</h2>
-            <div class="righe" id="lista-prodotti"></div>
         </section>
 
         <section class="vista" id="vista-vendite" aria-label="Vendite" hidden>
@@ -106,6 +104,12 @@
             <div class="foglio-testa"><h2 id="foglio-titolo"></h2><button type="button" class="btn-testo" id="foglio-chiudi">Chiudi</button></div>
             <div class="foglio-corpo" id="foglio-corpo"></div>
         </section>
+    </div>
+
+    <div class="solo-verticale" id="solo-verticale" role="alert">
+        <span class="icona" aria-hidden="true"></span>
+        <strong>Ruota il telefono</strong>
+        <span>Il cruscotto si usa in verticale.</span>
     </div>
 
     <script src="avvio.js?v=locale-2" defer></script>

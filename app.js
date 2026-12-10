@@ -57,6 +57,8 @@ const ICONE = {
     giu: SVG('<path d="M6 9l6 6 6-6"/>'),
     andamento: SVG('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
     analisi: SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+    prodotti: SVG('<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'),
+    ruota: SVG('<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'),
     chiusure: SVG('<path d="M7 3h10v18H7z"/><path d="M10 8h4M10 12h4M10 16h2"/>'),
     uscita: SVG('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M12 10v4M10 12h4"/>'),
     installa: SVG('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
@@ -100,7 +102,7 @@ function pulisci() {
     dati = null; analisiDatiGiorno = null;
     for (const id of ['totale', 'contanti', 'pos', 'scontrini', 'media', 'entrate', 'uscite']) el('ui-' + id).textContent = '—';
     el('ui-confronto').textContent = ''; el('ui-confronto').className = 'confronto';
-    for (const id of ['lista-operatori', 'lista-prodotti', 'lista-dettaglio-operatore', 'lista-vendite']) el(id).replaceChildren();
+    for (const id of ['lista-operatori', 'lista-dettaglio-operatore', 'lista-vendite']) el(id).replaceChildren();
     el('vendite-conteggio').textContent = '';
     el('titolo-modale-operatore').textContent = 'Dettaglio operatore';
     chiudiFogli();
@@ -156,12 +158,6 @@ function mostra(d) {
         operatori.append(riga(nome, destra));
     }
     if (!operatori.children.length) operatori.append(nodo('p', 'Nessuna vendita per operatore', 'vuoto'));
-    const prodotti = el('lista-prodotti'); prodotti.replaceChildren();
-    [...d.prodotti].sort((a, b) => b[1] - a[1]).slice(0, 5).forEach(([nome, qta], i) => {
-        const sinistra = nodo('span', ''); sinistra.append(nodo('span', String(i + 1), 'rango'), nodo('span', nome));
-        prodotti.append(riga(sinistra, `${qta} pz`));
-    });
-    if (!prodotti.children.length) prodotti.append(nodo('p', 'Nessun prodotto venduto', 'vuoto'));
     el('badge-live').hidden = giorno(dataOsservata) !== giorno(new Date());
     mostraVendite();
 }
@@ -378,6 +374,19 @@ function apriAnalisi() {
         }
     });
 }
+function apriProdotti() {
+    apriFoglio('Prodotti più venduti', corpo => {
+        corpo.append(nodo('p', 'Giornata: ' + el('label-data').textContent, 'nota-modulo'));
+        if (!dati) { corpo.append(nodo('p', 'Nessun dato per la giornata selezionata. Aggiorna e riprova.', 'vuoto')); return; }
+        const prodotti = nodo('div', '', 'righe'); prodotti.id = 'lista-prodotti';
+        [...dati.prodotti].sort((a, b) => b[1] - a[1]).slice(0, 20).forEach(([nome, qta], i) => {
+            const sinistra = nodo('span', ''); sinistra.append(nodo('span', String(i + 1), 'rango'), nodo('span', nome));
+            prodotti.append(riga(sinistra, `${qta} pz`));
+        });
+        if (!prodotti.children.length) prodotti.append(nodo('p', 'Nessun prodotto venduto', 'vuoto'));
+        corpo.append(prodotti);
+    });
+}
 function apriInfo() {
     apriFoglio('Informazioni', corpo => {
         const righe = nodo('div', '', 'righe');
@@ -400,6 +409,7 @@ function preparaAltro() {
     installa.hidden = true;
     menu.append(
         voceMenu('andamento', 'Andamento incassi', apriAndamento),
+        voceMenu('prodotti', 'Prodotti più venduti', apriProdotti),
         voceMenu('analisi', 'Analisi avanzata', apriAnalisi),
         voceMenu('chiusure', 'Chiusure Z', () => apriFoglio('Chiusure Z', c => montaArchivio('chiusure', c))),
         voceMenu('uscita', 'Nuova uscita di cassa', () => apriFoglio('Nuova uscita di cassa', apriUscita)),
@@ -436,6 +446,9 @@ el('chiudi-dettaglio').addEventListener('click', () => { el('modal-dettaglio-ope
 el('foglio-chiudi').addEventListener('click', chiudiFogli);
 for (const id of ['modal-dettaglio-operatore', 'foglio']) el(id).addEventListener('click', e => { if (e.target.id === id) chiudiFogli(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') chiudiFogli(); });
+// Niente zoom: iOS ignora user-scalable, quindi si ferma anche il gesto a due dita.
+for (const tipo of ['gesturestart', 'gesturechange']) document.addEventListener(tipo, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 let touch = null;
 el('main-container').addEventListener('touchstart', e => {
     if (e.target.closest('button, input, .filtri') || !['oggi', 'vendite'].includes(vista)) return;
@@ -456,6 +469,7 @@ el('btn-manuale').append(icona('aggiorna'));
 el('giorno-prima').append(icona('sinistra'));
 el('giorno-dopo').append(icona('destra'));
 document.querySelector('.accesso-logo').append(icona('logo'));
+document.querySelector('#solo-verticale .icona').innerHTML = ICONE.ruota;
 preparaNavigazione(); preparaFiltri(); preparaAltro();
 async function provaRipristino() {
     const recuperata = await client.ripristina();
