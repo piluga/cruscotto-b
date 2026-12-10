@@ -57,32 +57,30 @@ export function calcolaAndamento(tipo, dati, riepiloga, oggi=new Date()) {
     giornoMigliore:attuali.length?[...attuali].sort((a,b)=>b.incasso-a.incasso)[0]:null};
 }
 const CSS=`
-.andamento-tabs{display:flex;gap:7px;margin:12px 0 14px;flex-wrap:wrap}
-.andamento-tabs button{flex:1;min-width:68px;border:1px solid #62502e;background:#181f27;color:#e9e9e9;border-radius:9px;padding:11px 7px;font-size:13px;font-weight:700;cursor:pointer}
-.andamento-tabs button[aria-pressed="true"]{color:#1a160b;background:#e3b341;border-color:#e3b341}
-.andamento-caption{color:#abb3bd;font-size:12px;margin:8px 0 12px;line-height:1.5}
-.andamento-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.andamento-kpi{min-width:0;border:1px solid rgba(227,179,65,.3);border-radius:12px;background:#131923;padding:12px 10px;overflow-wrap:anywhere}
-.andamento-kpi small{display:block;color:#a8b0bc;font-size:11px;line-height:1.35;margin-bottom:7px}
-.andamento-kpi strong{display:block;font-size:clamp(15px,4vw,22px);font-variant-numeric:tabular-nums;color:#f8f8f8}
-.andamento-kpi.principale strong{color:#52ce7b}
-.andamento-kpi .variazione{display:block;margin-top:6px;font-size:12px;font-weight:600}
-.andamento-kpi .positivo{color:#56ce7e}.andamento-kpi .negativo{color:#fa7777}.andamento-kpi .neutro{color:#c5ad78}
-.andamento-chart-card{margin-top:13px;border:1px solid rgba(227,179,65,.35);border-radius:12px;background:#111721;padding:12px 9px}
-.andamento-chart-card h3{color:#e3b341;font-size:14px;margin:0 0 8px}
+.andamento-tabs{display:flex;gap:8px;margin:4px 0 14px;flex-wrap:wrap}
+.andamento-tabs button{flex:1;min-width:68px;border:1px solid var(--bordo-forte);background:var(--superficie);color:var(--testo-2);border-radius:999px;padding:8px 10px;font-size:13px;font-weight:600;cursor:pointer}
+.andamento-tabs button[aria-pressed="true"]{color:#fff;background:var(--accento);border-color:var(--accento)}
+.andamento-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.andamento-kpi{min-width:0;border-radius:12px;background:var(--superficie-2);padding:10px 12px;overflow-wrap:anywhere}
+.andamento-kpi small{display:block;color:var(--testo-2);font-size:12px;line-height:1.35;margin-bottom:4px}
+.andamento-kpi strong{display:block;font-size:clamp(15px,4vw,19px);font-weight:600;font-variant-numeric:tabular-nums;color:var(--testo)}
+.andamento-kpi.principale{grid-column:1/-1;background:var(--accento-tenue)}
+.andamento-kpi.principale strong{font-size:26px;color:var(--accento-testo)}
+.andamento-kpi .variazione{display:block;margin-top:4px;font-size:12px;font-weight:600}
+.andamento-kpi .positivo{color:var(--positivo)}.andamento-kpi .negativo{color:var(--negativo)}.andamento-kpi .neutro{color:var(--testo-2)}
+.andamento-chart-card{margin-top:12px;border:1px solid var(--bordo);border-radius:12px;background:var(--superficie);padding:12px 8px}
+.andamento-chart-card h3{color:var(--testo);font-size:14px;font-weight:600;margin:0 0 8px 4px}
 .andamento-plot{position:relative;width:100%;height:195px;display:block}
-.andamento-plot .grid-line{stroke:#364150;stroke-width:.65;stroke-dasharray:2 3}
-.andamento-plot .andamento-area{fill:rgba(46,160,67,.12)}
-.andamento-plot .andamento-line{fill:none;stroke:#50cf83;stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round}
-.andamento-plot .plot-label{font-size:10px;fill:#a8b0bc}
-.andamento-plot .plot-value{font-size:10px;fill:#e3b341}
-.andamento-plot circle{fill:#e3b341}
-.andamento-legenda{font-size:12px;color:#b8c0cc;margin-top:6px}
-.andamento-info{font-size:12px;color:#b8c0cc;line-height:1.6;margin-top:11px}
-.andamento-stato{color:#d1d5db;font-size:13px;padding:10px 3px}
-.andamento-errore{color:#ffc2b9!important}
-.andamento-riprova{border:1px solid #b78d39;border-radius:9px;background:#252012;color:#f3d99b;padding:9px 13px;margin-top:8px;font-size:13px}
-@media(max-width:360px){.andamento-kpi{padding:10px 8px}.andamento-tabs button{font-size:12px;padding:10px 5px}}
+.andamento-plot .grid-line{stroke:var(--bordo);stroke-width:.8}
+.andamento-plot .andamento-area{fill:var(--accento);fill-opacity:.12}
+.andamento-plot .andamento-line{fill:none;stroke:var(--accento);stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round}
+.andamento-plot .plot-label{font-size:10px;fill:var(--testo-2)}
+.andamento-plot circle{fill:var(--accento)}
+.andamento-legenda{font-size:12px;color:var(--testo-2);margin:6px 4px 0}
+.andamento-info{font-size:12px;color:var(--testo-2);line-height:1.5;margin-top:10px}
+.andamento-stato{color:var(--testo-2);font-size:13px;padding:8px 2px}
+.andamento-errore{color:var(--negativo)!important}
+.andamento-riprova{display:block;border:1px solid var(--bordo-forte);border-radius:10px;background:var(--superficie);color:var(--accento);font-weight:600;padding:8px 14px;margin-top:8px;font-size:13px}
 `;
 function testo(tag,text,cls='') {const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;}
 function grafico(dati) {
@@ -132,7 +130,7 @@ function mostra(d,root) {
 }
 export function montaAndamento(container,{leggiIntervallo,riepiloga,autenticato}) {
   if(typeof leggiIntervallo!=='function'||typeof riepiloga!=='function')throw new Error('Funzioni del Cruscotto non disponibili.');
-  if(!document.getElementById('stile-andamento-v1')) {const el=document.createElement('style');el.id='stile-andamento-v1';el.textContent=CSS;document.head.append(el);}
+  if(!document.getElementById('stile-andamento-v2')) {const el=document.createElement('style');el.id='stile-andamento-v2';el.textContent=CSS;document.head.append(el);}
   const buttons=testo('div','','andamento-tabs');const output=testo('div','','andamento-output');const stato=testo('div','','andamento-stato');
   let active=null,seq=0,controller=null;
   const all=[['7','7 giorni'],['30','30 giorni'],['mese','Questo mese']];
@@ -151,7 +149,7 @@ export function montaAndamento(container,{leggiIntervallo,riepiloga,autenticato}
       stato.textContent='';
     }catch(error){if(current!==seq||!container.isConnected||controller.signal.aborted)return;
       stato.className='andamento-stato andamento-errore';stato.textContent=error?.message||'Impossibile leggere lo storico. Verifica permessi e connessione.';
-      const retry=testo('button','RIPROVA','andamento-riprova');retry.type='button';retry.addEventListener('click',()=>scegli(active));stato.append(retry);
+      const retry=testo('button','Riprova','andamento-riprova');retry.type='button';retry.addEventListener('click',()=>scegli(active));stato.append(retry);
     }
   };
   for(const [value,label] of all){const b=testo('button',label);b.type='button';b.dataset.periodo=value;b.setAttribute('aria-pressed','false');b.addEventListener('click',()=>scegli(value));buttons.append(b);}

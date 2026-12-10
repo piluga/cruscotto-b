@@ -1,54 +1,146 @@
+// CRUSCOTTO_RESTYLING_V1 — interfaccia a schede: Oggi, Vendite, Clienti, Magazzino, Altro.
+// Sola lettura: nessuna scrittura su Firebase. Testi dei dati sempre tramite textContent.
 import { firebaseConfig } from './firebase-config.js?v=sicurezza-1';
-import { creaClient } from './firebase-client.js?v=andamento-v1-20261018';
-import { riepiloga } from './dati.js?v=statistiche-resi-v2-20261016';
+import { creaClient } from './firebase-client.js?v=uscite-v1-20261210';
+import { riepiloga } from './dati.js?v=dettaglio-vendite-v1-20261209';
 
 const client = creaClient(firebaseConfig);
 const el = id => document.getElementById(id);
 const euro = valore => valore.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
-let dataOsservata = new Date(), richiesta = null, versione = 0, dati = null, loginVersione = 0;
-let analisiDatiGiorno = null; // CRUSCOTTO_ANALISI_LAZY_V1
 const giorno = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+let dataOsservata = new Date(), richiesta = null, versione = 0, dati = null, loginVersione = 0;
+let analisiDatiGiorno = null, vista = 'oggi', filtro = 'tutte', chiusuraFoglio = null;
+// CRUSCOTTO_ARCHIVI_V1: Clienti, Magazzino e Chiusure Z caricati solo all'apertura.
+const MODULO_ARCHIVI = './consultazione.js?v=archivi-v1-20261209';
+let archiviMontati = new Set(), moduloArchiviUsato = false;
+const leggiArchivio = nome => client.leggiArchivio(nome);
+async function montaArchivio(nomeVista, contenitore) {
+    contenitore.textContent = 'Caricamento…';
+    try {
+        moduloArchiviUsato = true;
+        const mod = await import(MODULO_ARCHIVI);
+        if (!client.autenticato || !contenitore.isConnected) return;
+        const monta = { clienti: mod.montaClienti, magazzino: mod.montaMagazzino, chiusure: mod.montaChiusure }[nomeVista];
+        monta(contenitore, { leggi: leggiArchivio, autenticato: () => client.autenticato });
+    } catch (err) {
+        archiviMontati.delete(nomeVista);
+        contenitore.textContent = 'Sezione non disponibile. ' + (err?.message || '');
+    }
+}
+// CRUSCOTTO_USCITE_V1: richiesta di uscita, registrata poi dalla cassa.
+async function apriUscita(contenitore) {
+    contenitore.textContent = 'Caricamento…';
+    try {
+        const mod = await import('./uscite.js?v=uscite-v1-20261210');
+        if (!client.autenticato || !contenitore.isConnected) return;
+        mod.montaUscita(contenitore, { crea: r => client.creaRichiestaUscita(r), leggi: leggiArchivio, autenticato: () => client.autenticato });
+    } catch (err) { contenitore.textContent = 'Sezione non disponibile. ' + (err?.message || ''); }
+}
+function svuotaArchivi() {
+    archiviMontati = new Set();
+    el('contenuto-clienti').replaceChildren(); el('contenuto-magazzino').replaceChildren();
+    if (moduloArchiviUsato) import(MODULO_ARCHIVI).then(mod => mod.svuota()).catch(() => {});
+}
+const totaliPassati = new Map(); // giorno passato -> incasso totale, per il confronto settimanale
+
+// Icone statiche (mai dati ricevuti): tratto 2px, colore ereditato.
+const SVG = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const ICONE = {
+    oggi: SVG('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'),
+    vendite: SVG('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>'),
+    clienti: SVG('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.8.7 2.8 2.4 3 5.2"/>'),
+    magazzino: SVG('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>'),
+    altro: SVG('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
+    aggiorna: SVG('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
+    sinistra: SVG('<path d="M15 5l-7 7 7 7"/>'),
+    destra: SVG('<path d="M9 5l7 7-7 7"/>'),
+    giu: SVG('<path d="M6 9l6 6 6-6"/>'),
+    andamento: SVG('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
+    analisi: SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+    chiusure: SVG('<path d="M7 3h10v18H7z"/><path d="M10 8h4M10 12h4M10 16h2"/>'),
+    uscita: SVG('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M12 10v4M10 12h4"/>'),
+    installa: SVG('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
+    info: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+    lucchetto: SVG('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+    logo: SVG('<path d="M4 19V11M10 19V5M16 19v-6M22 19H2" stroke="#fff"/>')
+};
+function icona(nome, classe = 'icona') {
+    const s = document.createElement('span'); s.className = classe; s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = ICONE[nome]; return s;
+}
 function nodo(tag, testo, classe) {
     const n = document.createElement(tag); n.textContent = testo;
     if (classe) n.className = classe;
     return n;
+}
+function riga(sinistra, destra, classeDestra = '') {
+    const r = nodo('div', '', 'riga');
+    r.append(typeof sinistra === 'string' ? nodo('span', sinistra) : sinistra);
+    r.append(typeof destra === 'string' ? nodo('strong', destra, classeDestra) : destra);
+    return r;
 }
 function stato(testo, errore = false) {
     el('stato-dati').textContent = testo;
     el('stato-dati').classList.toggle('errore', errore);
 }
 function etichetta() {
-    el('label-data').textContent = dataOsservata.toLocaleDateString('it-IT', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).toUpperCase();
+    const opzioni = { weekday: 'long', day: 'numeric', month: 'long' };
+    if (dataOsservata.getFullYear() !== new Date().getFullYear()) opzioni.year = 'numeric';
+    const testo = dataOsservata.toLocaleDateString('it-IT', opzioni);
+    el('label-data').textContent = testo.charAt(0).toUpperCase() + testo.slice(1);
+}
+
+// ---------- Stato della pagina ----------
+function chiudiFogli() {
+    el('modal-dettaglio-operatore').hidden = true;
+    if (chiusuraFoglio) { chiusuraFoglio(); chiusuraFoglio = null; }
+    el('foglio').hidden = true; el('foglio-corpo').replaceChildren();
 }
 function pulisci() {
     dati = null; analisiDatiGiorno = null;
     for (const id of ['totale', 'contanti', 'pos', 'scontrini', 'media', 'entrate', 'uscite']) el('ui-' + id).textContent = '—';
-    for (const id of ['lista-operatori', 'lista-prodotti', 'lista-dettaglio-operatore']) el(id).replaceChildren();
-    el('titolo-modale-operatore').textContent = 'DETTAGLIO OPERATORE';
-    el('modal-dettaglio-operatore').style.display = 'none';
-    el('badge-live').style.display = 'none';
+    el('ui-confronto').textContent = ''; el('ui-confronto').className = 'confronto';
+    for (const id of ['lista-operatori', 'lista-prodotti', 'lista-dettaglio-operatore', 'lista-vendite']) el(id).replaceChildren();
+    el('vendite-conteggio').textContent = '';
+    el('titolo-modale-operatore').textContent = 'Dettaglio operatore';
+    chiudiFogli();
+    el('badge-live').hidden = true;
 }
-function annullaRichiesta() { versione++; richiesta?.abort(); richiesta = null; el('btn-manuale').disabled = false; }
+function annullaRichiesta() {
+    versione++; richiesta?.abort(); richiesta = null;
+    el('btn-manuale').disabled = false; el('btn-manuale').classList.remove('gira');
+}
 function mostraLogin(messaggio = '', terminaSessione = true) {
-    loginVersione++; annullaRichiesta(); if (terminaSessione) client.esci(); pulisci();
+    loginVersione++; annullaRichiesta(); if (terminaSessione) client.esci(); pulisci(); svuotaArchivi();
     el('login-panel').hidden = false; el('main-container').hidden = true; el('sessione').hidden = true;
+    el('cruscotto-bottom-nav').hidden = true;
     el('giorno-prima').disabled = true; el('giorno-dopo').disabled = true;
-    el('login-password').value = ''; el('utente').textContent = '';
-    el('login-stato').textContent = messaggio || (client.configurato ? 'Accedi con l’account autorizzato al cruscotto.' : 'Configurazione Firebase da completare prima dell’accesso.');
+    el('login-password').value = ''; el('utente').textContent = ''; el('avatar').textContent = '';
+    el('login-stato').textContent = messaggio || (client.configurato ? '' : 'Configurazione Firebase da completare prima dell’accesso.');
     el('btn-accedi').disabled = !client.configurato;
-    stato('Accedi per consultare gli incassi.');
+    stato('');
 }
+function entra(email) {
+    el('login-panel').hidden = true; el('main-container').hidden = false; el('sessione').hidden = false;
+    el('cruscotto-bottom-nav').hidden = false;
+    el('utente').textContent = email; el('avatar').textContent = email.trim().charAt(0);
+    el('login-stato').textContent = '';
+    el('giorno-prima').disabled = false; el('giorno-dopo').disabled = false;
+    mostraVista('oggi');
+}
+
+// ---------- Vista Oggi ----------
 function dettaglio(nome) {
     if (!client.autenticato || !dati) return;
-    el('titolo-modale-operatore').textContent = 'MOVIMENTI: ' + nome;
+    el('titolo-modale-operatore').textContent = nome;
     const lista = el('lista-dettaglio-operatore'); lista.replaceChildren();
     for (const m of [...dati.operatori.get(nome).movimenti].sort((a, b) => a.ora.localeCompare(b.ora))) {
-        const row = nodo('div', '', 'movimento');
-        const descrizione = nodo('span', m.desc); descrizione.title = m.desc;
-        row.append(nodo('span', m.ora), descrizione, nodo('strong', (m.tipo === 'USCITA' ? '− ' : '+ ') + euro(m.totale)));
-        lista.append(row);
+        const sinistra = nodo('span', '');
+        sinistra.append(nodo('span', m.ora, 'movimento-ora'), nodo('span', m.desc));
+        sinistra.title = m.desc;
+        lista.append(riga(sinistra, (m.tipo === 'USCITA' ? '− ' : '+ ') + euro(m.totale), m.tipo === 'USCITA' ? 'negativo' : ''));
     }
-    el('modal-dettaglio-operatore').style.display = 'flex'; el('chiudi-dettaglio').focus();
+    el('modal-dettaglio-operatore').hidden = false; el('chiudi-dettaglio').focus();
 }
 function mostra(d) {
     dati = d;
@@ -57,25 +149,136 @@ function mostra(d) {
     const operatori = el('lista-operatori'); operatori.replaceChildren();
     for (const [nome, op] of [...d.operatori].sort((a, b) => b[1].totale - a[1].totale)) {
         if (['CASSA / EXTRA', 'Sconosciuto'].includes(nome)) continue;
-        const row = nodo('div', '', 'list-item');
-        const button = nodo('button', 'Dettagli', 'btn-nav'); button.addEventListener('click', () => dettaglio(nome));
-        row.append(nodo('span', nome), nodo('strong', euro(op.totale)), button); operatori.append(row);
+        const destra = nodo('span', '', 'destra');
+        const button = nodo('button', 'Dettagli', 'btn-testo'); button.type = 'button';
+        button.addEventListener('click', () => dettaglio(nome));
+        destra.append(nodo('strong', euro(op.totale)), button);
+        operatori.append(riga(nome, destra));
     }
-    if (!operatori.children.length) operatori.append(nodo('i', 'Nessuna vendita per operatore'));
+    if (!operatori.children.length) operatori.append(nodo('p', 'Nessuna vendita per operatore', 'vuoto'));
     const prodotti = el('lista-prodotti'); prodotti.replaceChildren();
     [...d.prodotti].sort((a, b) => b[1] - a[1]).slice(0, 5).forEach(([nome, qta], i) => {
-        const row = nodo('div', '', 'list-item'); row.append(nodo('span', `${i + 1}. ${nome}`), nodo('strong', `${qta} pz`)); prodotti.append(row);
+        const sinistra = nodo('span', ''); sinistra.append(nodo('span', String(i + 1), 'rango'), nodo('span', nome));
+        prodotti.append(riga(sinistra, `${qta} pz`));
     });
-    if (!prodotti.children.length) prodotti.append(nodo('i', 'Nessun prodotto venduto'));
-    el('badge-live').style.display = giorno(dataOsservata) === giorno(new Date()) ? 'inline-block' : 'none';
+    if (!prodotti.children.length) prodotti.append(nodo('p', 'Nessun prodotto venduto', 'vuoto'));
+    el('badge-live').hidden = giorno(dataOsservata) !== giorno(new Date());
+    mostraVendite();
 }
+async function confronta(data, turno) {
+    const box = el('ui-confronto');
+    const precedente = new Date(dataOsservata); precedente.setDate(precedente.getDate() - 7);
+    const chiave = giorno(precedente);
+    try {
+        let totale = totaliPassati.get(chiave);
+        if (totale === undefined) {
+            totale = riepiloga(await client.leggiGiorno(chiave)).totale;
+            if (chiave < giorno(new Date())) totaliPassati.set(chiave, totale);
+        }
+        if (turno !== versione || !dati || giorno(dataOsservata) !== data) return;
+        const nome = precedente.toLocaleDateString('it-IT', { weekday: 'long' });
+        if (totale === 0) { box.textContent = `Nessun incasso ${nome} scorso`; box.className = 'confronto'; return; }
+        const delta = (dati.totale - totale) / Math.abs(totale) * 100;
+        const pct = Math.abs(delta).toLocaleString('it-IT', { maximumFractionDigits: 0 });
+        box.textContent = `${delta >= 0 ? '▲ +' : '▼ −'}${pct}% rispetto a ${nome} scorso (${euro(totale)})`;
+        box.className = 'confronto ' + (delta >= 0 ? 'positivo' : 'negativo');
+    } catch {
+        if (turno === versione) { box.textContent = ''; box.className = 'confronto'; }
+    }
+}
+
+// ---------- Vista Vendite ----------
+const FILTRI = [['tutte', 'Tutte'], ['contanti', 'Contanti'], ['pos', 'POS'], ['resi', 'Resi'], ['movimenti', 'Entrate e uscite']];
+function passaFiltro(r) {
+    if (filtro === 'contanti') return r.tipo === 'VENDITA' && r.contanti !== 0;
+    if (filtro === 'pos') return r.tipo === 'VENDITA' && r.pos !== 0;
+    if (filtro === 'resi') return r.tipo === 'VENDITA' && r.reso;
+    if (filtro === 'movimenti') return r.tipo !== 'VENDITA';
+    return true;
+}
+function importoArticolo(a) {
+    const n = Number(a.IMPORTO ?? (a.prezzo != null ? Number(a.prezzo) * Number(a.qta ?? 1) : NaN));
+    return Number.isFinite(n) ? n : null;
+}
+function schedaVendita(r) {
+    const box = nodo('div', '', 'vendita');
+    const testa = document.createElement('button'); testa.type = 'button'; testa.setAttribute('aria-expanded', 'false');
+    const info = nodo('span', '', 'vendita-info');
+    const titolo = nodo('span', `${r.ora} · ${r.operatore}`, 'vendita-titolo');
+    const dettagli = [];
+    let importo, classe = '';
+    if (r.tipo === 'VENDITA') {
+        dettagli.push(r.contanti !== 0 && r.pos !== 0 ? 'Misto' : r.pos !== 0 ? 'POS' : 'Contanti');
+        if (r.cliente) dettagli.push(r.cliente);
+        if (r.puntiCaricati) dettagli.push(`+${r.puntiCaricati} punti`);
+        if (r.puntiScaricati) dettagli.push(`−${r.puntiScaricati} punti`);
+        if (r.reso) titolo.append(nodo('span', 'Reso', 'etichetta-tipo reso'));
+        importo = euro(r.totale); if (r.totale < 0) classe = 'negativo';
+    } else {
+        titolo.append(nodo('span', r.tipo === 'USCITA' ? 'Uscita' : 'Entrata', 'etichetta-tipo'));
+        dettagli.push(r.desc);
+        importo = (r.tipo === 'USCITA' ? '− ' : '+ ') + euro(r.totale); classe = r.tipo === 'USCITA' ? 'negativo' : 'positivo';
+    }
+    info.append(titolo, nodo('span', dettagli.join(' · '), 'vendita-sotto'));
+    const destra = nodo('span', '', 'vendita-importo ' + classe);
+    destra.append(nodo('span', importo));
+    if (r.tipo === 'VENDITA') destra.append(icona('giu'));
+    testa.append(info, destra);
+    box.append(testa);
+    if (r.tipo !== 'VENDITA') { testa.disabled = true; testa.style.cursor = 'default'; return box; }
+    const corpo = nodo('div', '', 'vendita-dettaglio'); corpo.hidden = true;
+    testa.addEventListener('click', () => {
+        const aperto = testa.getAttribute('aria-expanded') !== 'true';
+        testa.setAttribute('aria-expanded', String(aperto)); corpo.hidden = !aperto;
+        if (aperto && !corpo.children.length) {
+            if (!r.articoli.length) corpo.append(nodo('p', 'Articoli non ancora sincronizzati dalla cassa.', 'vuoto'));
+            for (const a of r.articoli) {
+                if (!a || typeof a !== 'object') continue;
+                const qta = Number(a.QUANTITA ?? a.qta ?? 1);
+                const descrizione = String(a.DESCRIZIONE ?? a.descrizione ?? a.ARTICOLO ?? 'Articolo');
+                const valore = importoArticolo(a);
+                const sinistra = nodo('span', descrizione + (Number.isFinite(qta) && qta !== 1 ? ` × ${qta}` : ''));
+                const speciale = valore !== null && valore < 0;
+                if (speciale) sinistra.className = 'secondario';
+                corpo.append(riga(sinistra, valore === null ? '—' : euro(valore), speciale ? 'secondario' : ''));
+            }
+            if (r.contanti !== 0 && r.pos !== 0) corpo.append(riga(nodo('span', 'Pagato', 'secondario'), `${euro(r.contanti)} contanti · ${euro(r.pos)} POS`, 'secondario'));
+        }
+    });
+    box.append(corpo);
+    return box;
+}
+function mostraVendite() {
+    const lista = el('lista-vendite'); lista.replaceChildren();
+    if (!dati) return;
+    const tutte = dati.registrazioni;
+    const vendite = tutte.filter(r => r.tipo === 'VENDITA').length;
+    el('vendite-conteggio').textContent = `${vendite} ${vendite === 1 ? 'vendita' : 'vendite'}`;
+    const visibili = tutte.filter(passaFiltro).sort((a, b) => b.ora.localeCompare(a.ora));
+    for (const r of visibili) lista.append(schedaVendita(r));
+    if (!visibili.length) lista.append(nodo('p', filtro === 'tutte' ? 'Nessuna vendita in questa giornata.' : 'Nessuna voce con questo filtro.', 'vuoto'));
+}
+function preparaFiltri() {
+    const box = el('filtri-vendite');
+    for (const [chiave, testo] of FILTRI) {
+        const b = nodo('button', testo); b.type = 'button'; b.dataset.filtro = chiave;
+        b.setAttribute('aria-pressed', String(chiave === filtro));
+        b.addEventListener('click', () => {
+            filtro = chiave;
+            for (const x of box.children) x.setAttribute('aria-pressed', String(x.dataset.filtro === filtro));
+            mostraVendite();
+        });
+        box.append(b);
+    }
+}
+
+// ---------- Caricamento ----------
 async function aggiorna() {
     if (!client.autenticato) return;
     annullaRichiesta();
     const turno = versione, data = giorno(dataOsservata);
     richiesta = new AbortController();
-    el('btn-manuale').disabled = true;
-    // Anche il dettaglio deve chiudersi quando cambia la fotografia degli incassi.
+    el('btn-manuale').disabled = true; el('btn-manuale').classList.add('gira');
     pulisci(); stato('Caricamento degli incassi…');
     try {
         const risultati = await client.leggiGiorno(data, { signal: richiesta.signal });
@@ -83,20 +286,134 @@ async function aggiorna() {
         const riepilogo = riepiloga(risultati);
         mostra(riepilogo);
         analisiDatiGiorno = risultati;
-        stato((riepilogo.scontrini === 0 && riepilogo.operatori.size === 0 ? 'Nessun movimento per questa giornata. ' : '') + 'Aggiornato alle ' + new Date().toLocaleTimeString('it-IT'));
+        stato((riepilogo.scontrini === 0 && riepilogo.operatori.size === 0 ? 'Nessun movimento per questa giornata. ' : '') + 'Aggiornato alle ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }));
+        confronta(data, turno);
     } catch (error) {
         if (turno !== versione) return;
         pulisci();
         if (error.code === 'SESSIONE') mostraLogin(error.message);
         else stato(error.message || 'Impossibile caricare i dati. Riprova.', true);
     } finally {
-        if (turno === versione) { richiesta = null; el('btn-manuale').disabled = false; }
+        if (turno === versione) { richiesta = null; el('btn-manuale').disabled = false; el('btn-manuale').classList.remove('gira'); }
     }
 }
 function cambiaGiorno(delta) {
     if (!client.autenticato) return;
     dataOsservata.setDate(dataOsservata.getDate() + delta); etichetta(); aggiorna();
 }
+
+// ---------- Navigazione ----------
+const VISTE = [['oggi', 'Oggi'], ['vendite', 'Vendite'], ['clienti', 'Clienti'], ['magazzino', 'Magazzino'], ['altro', 'Altro']];
+function mostraVista(nome) {
+    vista = nome;
+    for (const [chiave] of VISTE) el('vista-' + chiave).hidden = chiave !== nome;
+    for (const b of el('cruscotto-bottom-nav').children) {
+        if (b.dataset.vista === nome) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    }
+    if ((nome === 'clienti' || nome === 'magazzino') && !archiviMontati.has(nome)) {
+        archiviMontati.add(nome); montaArchivio(nome, el('contenuto-' + nome));
+    }
+    const conData = nome === 'oggi' || nome === 'vendite';
+    el('barra-data').hidden = !conData; el('stato-dati').hidden = !conData;
+    window.scrollTo({ top: 0 });
+}
+function preparaNavigazione() {
+    const nav = el('cruscotto-bottom-nav');
+    for (const [chiave, testo] of VISTE) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cruscotto-bottom-tab';
+        b.dataset.vista = chiave; b.append(icona(chiave), nodo('span', testo));
+        b.addEventListener('click', () => { if (!el('main-container').hidden) mostraVista(chiave); });
+        nav.append(b);
+    }
+}
+function apriFoglio(titolo, popola) {
+    chiudiFogli();
+    el('foglio-titolo').textContent = titolo;
+    el('foglio').hidden = false; el('foglio-chiudi').focus();
+    popola(el('foglio-corpo'));
+}
+function avviso(contenitore, titolo, testo) {
+    const box = nodo('div', '', 'avviso'); const corpo = nodo('div', '');
+    corpo.append(nodo('strong', titolo), nodo('span', testo));
+    box.append(icona('lucchetto'), corpo); contenitore.replaceChildren(box);
+}
+
+// ---------- Altro ----------
+let installazione = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function voceMenu(nome, testo, azione, badge) {
+    const b = document.createElement('button'); b.type = 'button';
+    b.append(icona(nome), nodo('span', testo, 'testo'));
+    if (badge) b.append(nodo('span', badge, 'badge'));
+    b.append(icona('destra', 'icona freccia'));
+    b.addEventListener('click', azione);
+    return b;
+}
+function apriAndamento() {
+    apriFoglio('Andamento incassi', async corpo => {
+        corpo.textContent = 'Caricamento…';
+        try {
+            const mod = await import('./andamento-incassi.js?v=restyling-v1-20261209');
+            if (!corpo.isConnected || el('foglio').hidden || !client.autenticato) return;
+            corpo.replaceChildren();
+            chiusuraFoglio = mod.montaAndamento(corpo, {
+                leggiIntervallo: (dal, al, opts) => client.leggiIntervallo(dal, al, opts),
+                riepiloga, autenticato: () => client.autenticato
+            });
+        } catch (err) {
+            if (corpo.isConnected) corpo.textContent = 'Andamento non disponibile. ' + (err?.message || '');
+        }
+    });
+}
+function apriAnalisi() {
+    apriFoglio('Analisi avanzata', async corpo => {
+        corpo.textContent = 'Caricamento…';
+        try {
+            const mod = await import('./analisi-avanzata.js?v=restyling-v1-20261209');
+            if (el('foglio').hidden) return;
+            if (!analisiDatiGiorno) throw new Error('Nessun dato per la giornata selezionata. Aggiorna e riprova.');
+            mod.renderAnalisi(corpo, analisiDatiGiorno);
+        } catch (err) {
+            corpo.textContent = 'Analisi non disponibile. ' + (err?.message || '');
+        }
+    });
+}
+function apriInfo() {
+    apriFoglio('Informazioni', corpo => {
+        const righe = nodo('div', '', 'righe');
+        righe.append(
+            riga('Account', el('utente').textContent || '—'),
+            riga('Giornata', el('label-data').textContent),
+            riga('Ultimo aggiornamento', el('stato-dati').textContent || '—'),
+            riga('Connessione', navigator.onLine ? 'Online' : 'Offline'),
+            riga('App', standalone() ? 'Installata' : 'Nel browser'));
+        corpo.append(righe);
+    });
+}
+function preparaAltro() {
+    const menu = el('menu-altro');
+    const installa = voceMenu('installa', 'Installa app', async () => {
+        if (!installazione) return;
+        const prompt = installazione; installazione = null; installa.hidden = true;
+        try { await prompt.prompt(); await prompt.userChoice; } catch {}
+    });
+    installa.hidden = true;
+    menu.append(
+        voceMenu('andamento', 'Andamento incassi', apriAndamento),
+        voceMenu('analisi', 'Analisi avanzata', apriAnalisi),
+        voceMenu('chiusure', 'Chiusure Z', () => apriFoglio('Chiusure Z', c => montaArchivio('chiusure', c))),
+        voceMenu('uscita', 'Nuova uscita di cassa', () => apriFoglio('Nuova uscita di cassa', apriUscita)),
+        voceMenu('info', 'Informazioni', apriInfo),
+        installa);
+    window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault(); installazione = event;
+        if (!standalone()) installa.hidden = false;
+    });
+    window.addEventListener('appinstalled', () => { installazione = null; installa.hidden = true; el('stato-pwa').textContent = 'Cruscotto installato.'; });
+    if (!standalone() && !window.isSecureContext) el('stato-pwa').textContent = 'Installazione disponibile solo su HTTPS o localhost.';
+}
+
+// ---------- Eventi ----------
 el('login-form').addEventListener('submit', async event => {
     event.preventDefault();
     const turno = ++loginVersione;
@@ -104,11 +421,9 @@ el('login-form').addEventListener('submit', async event => {
     const email = el('login-email').value, password = el('login-password').value;
     el('login-password').value = '';
     try {
-        await client.accedi(email, password, Boolean(el('resta-connesso')?.checked));
+        await client.accedi(email, password, el('resta-connesso').checked);
         if (turno !== loginVersione) return;
-        el('login-panel').hidden = true; el('main-container').hidden = false; el('sessione').hidden = false;
-        el('utente').textContent = email.trim(); el('login-stato').textContent = '';
-        el('giorno-prima').disabled = false; el('giorno-dopo').disabled = false;
+        entra(email.trim());
         await aggiorna();
     } catch (error) { if (turno === loginVersione) el('login-stato').textContent = error.message; }
     finally { if (turno === loginVersione) el('btn-accedi').disabled = !client.configurato; }
@@ -117,11 +432,13 @@ el('btn-esci').addEventListener('click', () => mostraLogin('Accesso terminato.')
 el('giorno-prima').addEventListener('click', () => cambiaGiorno(-1));
 el('giorno-dopo').addEventListener('click', () => cambiaGiorno(1));
 el('btn-manuale').addEventListener('click', aggiorna);
-el('chiudi-dettaglio').addEventListener('click', () => { el('modal-dettaglio-operatore').style.display = 'none'; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') el('modal-dettaglio-operatore').style.display = 'none'; });
+el('chiudi-dettaglio').addEventListener('click', () => { el('modal-dettaglio-operatore').hidden = true; });
+el('foglio-chiudi').addEventListener('click', chiudiFogli);
+for (const id of ['modal-dettaglio-operatore', 'foglio']) el(id).addEventListener('click', e => { if (e.target.id === id) chiudiFogli(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') chiudiFogli(); });
 let touch = null;
 el('main-container').addEventListener('touchstart', e => {
-    if (e.target.closest('button, input')) return;
+    if (e.target.closest('button, input, .filtri') || !['oggi', 'vendite'].includes(vista)) return;
     const t = e.changedTouches[0]; touch = { x: t.screenX, y: t.screenY };
 }, { passive: true });
 el('main-container').addEventListener('touchend', e => {
@@ -131,224 +448,23 @@ el('main-container').addEventListener('touchend', e => {
 }, { passive: true });
 window.addEventListener('offline', () => { if (client.autenticato) { annullaRichiesta(); pulisci(); stato('Sei offline. Riconnettiti per consultare gli incassi.', true); } });
 window.addEventListener('online', aggiorna);
-// Evita di lasciare incassi/sessioni nel back-forward cache dopo l'uscita dalla pagina.
-// CRUSCOTTO_PERSIST_V1: nessun logout automatico a pagehide; logout esplicito via ESCI.
-setInterval(() => { if (!document.hidden && !richiesta && giorno(dataOsservata) === giorno(new Date())) aggiorna(); }, 30000);
-// CRUSCOTTO_INSTALL_V1: opzione di installazione quando il browser offre il prompt.
-const installStatus = el('stato-pwa');
-const installButton = document.createElement('button');
-installButton.type = 'button';
-installButton.textContent = 'Installa Cruscotto';
-installButton.className = 'btn-nav';
-installButton.hidden = true;
-installButton.style.margin = '8px';
-if (installStatus) installStatus.insertAdjacentElement('afterend', installButton);
-else document.body.appendChild(installButton);
-let deferredInstall = null;
-const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-if (!standalone() && installStatus) {
-    installStatus.textContent = !window.isSecureContext ?
-        'Installazione disponibile solo su HTTPS o localhost.' :
-        '';
-}
-window.addEventListener('beforeinstallprompt', event => {
-    event.preventDefault(); deferredInstall = event;
-    if (!standalone()) installButton.hidden = false;
-    if (installStatus) installStatus.textContent = '';
-});
-window.addEventListener('appinstalled', () => {
-    deferredInstall = null; installButton.hidden = true;
-    if (installStatus) installStatus.textContent = 'Cruscotto installato.';
-});
-installButton.addEventListener('click', async () => {
-    if (!deferredInstall) return;
-    const prompt = deferredInstall; deferredInstall = null; installButton.hidden = true;
-    try { await prompt.prompt(); await prompt.userChoice; } catch {}
-});
-// Checkbox facoltativa: la password non viene mai conservata.
-const loginForm = el('login-form');
-const rememberLabel = document.createElement('label');
-rememberLabel.style.cssText = 'display:flex;gap:8px;align-items:center;margin:10px 0;font-size:14px;cursor:pointer;';
-const rememberCheckbox = document.createElement('input');
-rememberCheckbox.type = 'checkbox'; rememberCheckbox.id = 'resta-connesso';
-rememberLabel.append(rememberCheckbox, document.createTextNode('Resta connesso su questo dispositivo'));
-const submitLogin = el('btn-accedi');
-if (submitLogin) submitLogin.parentElement.insertBefore(rememberLabel, submitLogin);
-else loginForm.appendChild(rememberLabel);
+// Aggiornamento automatico della giornata in corso, solo con la pagina visibile.
+setInterval(() => { if (!document.hidden && !richiesta && giorno(dataOsservata) === giorno(new Date()) && el('foglio').hidden) aggiorna(); }, 30000);
+
+// ---------- Avvio ----------
+el('btn-manuale').append(icona('aggiorna'));
+el('giorno-prima').append(icona('sinistra'));
+el('giorno-dopo').append(icona('destra'));
+document.querySelector('.accesso-logo').append(icona('logo'));
+preparaNavigazione(); preparaFiltri(); preparaAltro();
 async function provaRipristino() {
-    const recovered = await client.ripristina();
-    if (!recovered) return;
-    el('login-email').value = recovered.email;
-    el('login-panel').hidden = true; el('main-container').hidden = false; el('sessione').hidden = false;
-    el('utente').textContent = recovered.email;
-    el('giorno-prima').disabled = false; el('giorno-dopo').disabled = false;
+    const recuperata = await client.ripristina();
+    if (!recuperata) return;
+    el('login-email').value = recuperata.email;
+    entra(recuperata.email);
     await aggiorna();
 }
 etichetta(); mostraLogin('', false); provaRipristino().catch(console.warn);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
-    el('stato-pwa').textContent = 'Installazione offline non disponibile; puoi usare il cruscotto online.';
+    el('stato-pwa').textContent = 'Uso offline non disponibile; il cruscotto funziona comunque online.';
 });
-
-// CRUSCOTTO_ANALISI_LAZY_V1 — caricamento opzionale, mai prima del login.
-(() => {
-    const principale = document.getElementById('main-container');
-    if (!principale) return;
-    const pulsante = document.createElement('button');
-    pulsante.type = 'button'; pulsante.className = 'btn-nav';
-    pulsante.textContent = '📈 Analisi Avanzata';
-    pulsante.style.cssText = 'display:block;margin:12px auto;padding:10px 16px;';
-    principale.appendChild(pulsante);
-    let overlay = null;
-    pulsante.addEventListener('click', async () => {
-        if (!client.autenticato) return;
-        overlay?.remove();
-        overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.83);z-index:99999;display:flex;align-items:center;justify-content:center;padding:14px;';
-        const pannello = document.createElement('section');
-        pannello.style.cssText = 'box-sizing:border-box;width:min(850px,100%);max-height:90vh;overflow:auto;border-radius:12px;padding:20px;background:#171c27;color:#f5f5f5;border:1px solid #c5a044;';
-        const intestazione = document.createElement('div');
-        intestazione.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:16px;';
-        const titolo = document.createElement('h2'); titolo.textContent = '📈 Analisi Avanzata';
-        const chiudi = document.createElement('button'); chiudi.type='button'; chiudi.textContent='CHIUDI'; chiudi.className='btn-nav';
-        chiudi.addEventListener('click', () => {overlay?.remove();overlay=null;});
-        intestazione.append(titolo,chiudi);
-        const contenuto = document.createElement('div'); contenuto.textContent = 'Caricamento del modulo…';
-        pannello.append(intestazione, contenuto); overlay.append(pannello); document.body.append(overlay);
-        try {
-            const modulo = await import('./analisi-avanzata.js?v=lazy-v1');
-            if (!overlay?.isConnected) return;
-            if (!analisiDatiGiorno) throw new Error('Nessun dato disponibile per la data selezionata. Premi AGGIORNA e riprova.');
-            modulo.renderAnalisi(contenuto, analisiDatiGiorno);
-        } catch (errore) {
-            console.warn('Analisi Avanzata non disponibile:', errore);
-            contenuto.textContent = 'Analisi Avanzata non disponibile. Il Cruscotto principale continua a funzionare. Dettaglio: ' + (errore?.message || 'errore di caricamento');
-        }
-    });
-})();
-
-// CRUSCOTTO_HEADER_INLINE_V2: solo spostamento visuale di nodi esistenti.
-(() => {
-    const header = document.querySelector('.header');
-    const sessione = document.getElementById('sessione');
-    const utente = document.getElementById('utente');
-    const esci = document.getElementById('btn-esci');
-    const aggiornamento = document.getElementById('stato-dati');
-    if (!header || !sessione || !utente || !esci || !aggiornamento) return;
-    const info = document.createElement('div');
-    info.id = 'cruscotto-header-info';
-    const uscita = document.createElement('div');
-    uscita.id = 'cruscotto-header-esci';
-    // Sposta gli elementi originali: conservati gli ID e tutti i listener esistenti.
-    info.append(utente, aggiornamento);
-    uscita.append(esci);
-    header.append(info, uscita);
-})();
-
-// CRUSCOTTO_BOTTOM_NAV_V1 - solo interfaccia; non altera le funzioni del cruscotto.
-(() => {
-  const main = document.getElementById('main-container');
-  if (!main || document.getElementById('cruscotto-bottom-nav')) return;
-  const nav = document.createElement('nav');
-  nav.id = 'cruscotto-bottom-nav';
-  nav.setAttribute('aria-label', 'Navigazione Cruscotto');
-  const actions = [
-    ['home','⌂','Home'], ['analisi','▥','Analisi'], ['aggiorna','⟳','Aggiorna'],
-    ['info','ⓘ','Info'], ['setup','⚙','Setup']
-  ];
-  let panel = null;
-  let cleanupAndamento = null;
-  const close = () => { if(cleanupAndamento){cleanupAndamento();cleanupAndamento=null;} if(panel) {panel.remove();panel=null;} };
-  function openPanel(title, populate) {
-    close();
-    panel = document.createElement('div'); panel.className = 'cruscotto-bottom-overlay';
-    const sheet = document.createElement('section'); sheet.className = 'cruscotto-bottom-sheet';
-    sheet.setAttribute('role','dialog'); sheet.setAttribute('aria-modal','true');
-    sheet.setAttribute('aria-label', title);
-    const head = document.createElement('div'); head.className = 'cruscotto-bottom-sheet-head';
-    const h = document.createElement('h2'); h.textContent = title;
-    const x = document.createElement('button'); x.type='button'; x.className='btn-nav'; x.textContent='CHIUDI'; x.addEventListener('click', close);
-    head.append(h,x); const content = document.createElement('div');content.className='cruscotto-bottom-sheet-body';
-    sheet.append(head,content); panel.append(sheet);
-    panel.addEventListener('click',event=>{if(event.target===panel)close();});
-    document.body.append(panel); populate(content); x.focus();
-  }
-  function line(parent, label, value) {
-    const row=document.createElement('div');row.className='cruscotto-bottom-info-row';
-    const key=document.createElement('span');key.textContent=label;
-    const val=document.createElement('strong');val.textContent=value;
-    row.append(key,val);parent.append(row);
-  }
-  function act(parent, label, click, extraClass='') {
-    const btn=document.createElement('button');btn.type='button';btn.className='btn-nav cruscotto-bottom-sheet-btn '+extraClass;
-    btn.textContent=label;btn.addEventListener('click',click);parent.append(btn);return btn;
-  }
-  function run(kind) {
-    if (main.hidden) return;
-    if(kind==='home') {close(); main.scrollTo({top:0,behavior:'smooth'}); return;}
-    if(kind==='analisi') {
-      openPanel('Analisi', c=>{
-        act(c,'📊 ANDAMENTO INCASSI',()=>{
-          openPanel('Andamento Incassi', async body=>{
-            body.textContent = 'Caricamento modulo Andamento Incassi…';
-            try {
-              const mod = await import('./andamento-incassi.js?v=andamento-v1-20261018');
-              if (!body.isConnected || !client.autenticato) return;
-              body.replaceChildren();
-              cleanupAndamento = mod.montaAndamento(body, {
-                leggiIntervallo: (dal,al,opts)=>client.leggiIntervallo(dal,al,opts),
-                riepiloga,
-                autenticato: ()=>client.autenticato
-              });
-            } catch (err) {
-              if (body.isConnected) body.textContent = 'Andamento Incassi non disponibile. Il Cruscotto principale continua a funzionare. ' + (err?.message || 'Errore caricamento.');
-              console.warn('Modulo Andamento Incassi:',err);
-            }
-          });
-        });
-        act(c,'📈 ANALISI AVANZATA',()=>{
-          close();
-          const button=[...main.querySelectorAll('button')].find(b=>b.textContent.trim().includes('Analisi Avanzata'));
-          if(button) button.click(); else openPanel('Analisi Avanzata',dest=>{dest.textContent='Pulsante Analisi Avanzata non disponibile.';});
-        });
-      });
-      return;
-    }
-    if(kind==='aggiorna') {close(); document.getElementById('btn-manuale')?.click(); return;}
-    if(kind==='info') {openPanel('Informazioni',c=>{
-      line(c,'Account',document.getElementById('utente')?.textContent.trim()||'—');
-      line(c,'Ultimo aggiornamento',document.getElementById('stato-dati')?.textContent.trim()||'—');
-      line(c,'Connessione',navigator.onLine?'Online':'Offline');
-      line(c,'Installazione',document.getElementById('stato-pwa')?.textContent.trim()||'Nessuna informazione disponibile');
-    });return;}
-    if(kind==='setup') {openPanel('Setup',c=>{
-      const install=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Installa Cruscotto');
-      if(install && !install.hidden) act(c,'Installa Cruscotto',()=>{close();install.click();});
-      else {const note=document.createElement('p');note.textContent='Installazione PWA: usa il menu del browser se disponibile.';c.append(note);}
-      act(c,'ESCI DALL’ACCOUNT',()=>{close();document.getElementById('btn-esci')?.click();},'cruscotto-bottom-logout');
-    });}
-  }
-  for(const [key,icon,label] of actions) {
-    const b=document.createElement('button');b.type='button';b.className='cruscotto-bottom-tab';
-    b.setAttribute('aria-label',label);b.innerHTML='<span aria-hidden="true" class="cruscotto-bottom-symbol"></span><span class="cruscotto-bottom-name"></span>';
-    b.querySelector('.cruscotto-bottom-symbol').textContent=icon;
-    b.querySelector('.cruscotto-bottom-name').textContent=label;
-    b.addEventListener('click',()=>run(key));nav.append(b);
-  }
-  document.body.append(nav);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape' && panel)close();});
-})();
-
-// CRUSCOTTO_HOME_PULIZIA_V1 - solo visibilita grafica; eventi e logica invariati.
-(() => {
-    const manuale = document.getElementById('btn-manuale');
-    if (manuale) manuale.style.display = 'none';
-    const principale = document.getElementById('main-container');
-    const analisi = [...(principale?.querySelectorAll('button') || [])]
-        .find(btn => btn.textContent.trim().includes('Analisi Avanzata'));
-    if (analisi) analisi.style.display = 'none';
-    const installazione = [...document.querySelectorAll('button')]
-        .find(btn => btn.textContent.trim() === 'Installa Cruscotto');
-    if (installazione) installazione.style.display = 'none';
-})();
-
-// CRUSCOTTO_ANDAMENTO_INCASSI_V1 - menu Analisi con selezione lazy e compatibilità V2.

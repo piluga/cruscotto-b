@@ -8,7 +8,7 @@ export function creaClient(config, { fetchImpl = globalThis.fetch.bind(globalThi
     const pendenti = new Set();
     // CRUSCOTTO_PERSIST_V1: refresh token sul dispositivo soltanto con opt-in.
     // localStorage non e cifrato: attivare solo su dispositivo personale e protetto.
-    const STORAGE = 'cruscotto_refresh_session_v1__b__' + String(config.projectId);
+    const STORAGE = 'cruscotto_refresh_session_v1';
     let ricordaSessione = false, emailSessione = '';
     const leggiPersistenza = () => { try { return JSON.parse(localStorage.getItem(STORAGE) || 'null'); } catch { return null; } };
     const eliminaPersistenza = () => { try { localStorage.removeItem(STORAGE); } catch {} };
@@ -163,6 +163,39 @@ export function creaClient(config, { fetchImpl = globalThis.fetch.bind(globalThi
         if (gen !== generazione) throw erroreSessione();
         return dati;
     }
+    // CRUSCOTTO_ARCHIVI_V1: consultazione in sola lettura di archivi ammessi, mai clienti completi.
+    const ARCHIVI = new Set(['rubrica_cruscotto', 'magazzino', 'chiusure', 'richieste_uscite']);
+    async function leggiArchivio(nome, { signal } = {}) {
+        if (!ARCHIVI.has(nome)) throw new Error('Archivio non consentito.');
+        const gen = generazione;
+        const idToken = await token();
+        if (gen !== generazione) throw erroreSessione();
+        const url = new URL(nome + '.json', new URL('/', config.databaseURL));
+        url.searchParams.set('auth', idToken);
+        const dati = await richiesta(url.href, {}, signal);
+        if (gen !== generazione) throw erroreSessione();
+        if (dati !== null && (typeof dati !== 'object' || Array.isArray(dati))) throw new ErroreFirebase('RISPOSTA', 'Archivio ricevuto non valido.');
+        return dati;
+    }
+    // CRUSCOTTO_USCITE_V1: l'unica scrittura consentita al cruscotto. Crea una richiesta che la cassa registra;
+    // le regole ammettono solo la creazione (mai modifica o cancellazione) con questi campi.
+    const ID_RICHIESTA = /^U[A-Za-z0-9_-]{6,40}$/;
+    async function creaRichiestaUscita({ id, importo, descrizione, data }, { signal } = {}) {
+        const testo = String(descrizione ?? '').trim();
+        if (!ID_RICHIESTA.test(String(id))) throw new Error('Identificativo richiesta non valido.');
+        if (typeof importo !== 'number' || !Number.isFinite(importo) || importo <= 0 || importo > 5000 || Math.abs(Math.round(importo * 100) - importo * 100) > 1e-6)
+            throw new Error('Importo non valido: tra 0,01 e 5.000 €, al massimo due decimali.');
+        if (testo.length < 3 || testo.length > 80) throw new Error('La descrizione deve avere tra 3 e 80 caratteri.');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data))) throw new Error('Data non valida.');
+        const gen = generazione;
+        const idToken = await token();
+        if (gen !== generazione || !sessione) throw erroreSessione();
+        const corpo = { id, importo, descrizione: testo, data, creata_da: sessione.uid, creata_il: { '.sv': 'timestamp' }, stato: 'IN_ATTESA' };
+        const url = new URL('richieste_uscite/' + id + '.json', new URL('/', config.databaseURL));
+        url.searchParams.set('auth', idToken);
+        await richiesta(url.href, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }, signal);
+        return corpo;
+    }
     async function ripristina() {
         const salvata = leggiPersistenza();
         if (!salvata || !salvata.uid || !salvata.refreshToken || !salvata.email || !configurato) return null;
@@ -173,5 +206,5 @@ export function creaClient(config, { fetchImpl = globalThis.fetch.bind(globalThi
         sessione = { uid: salvata.uid, refreshToken: salvata.refreshToken, idToken: '', expiresAt: 0 };
         try { await token(); return { uid: sessione.uid, email: emailSessione }; }
         catch { esci(); return null; }
-    }    return { configurato, accedi, esci, ripristina, leggiGiorno, leggiIntervallo, get autenticato() { return Boolean(sessione); } };
+    }    return { configurato, accedi, esci, ripristina, leggiGiorno, leggiIntervallo, leggiArchivio, creaRichiestaUscita, get autenticato() { return Boolean(sessione); } };
 }

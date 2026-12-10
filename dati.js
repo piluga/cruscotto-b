@@ -4,6 +4,8 @@ const numero = value => {
     return Number(value);
 };
 const testo = value => String(value ?? '');
+// Punti fidelity: solo informativi nel dettaglio vendite, mai causa di errore.
+const punti = value => { const n = Number(value); return Number.isFinite(n) ? n : 0; };
 function voci(value) {
     if (value === null) return [];
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Archivio ricevuto non valido.');
@@ -22,7 +24,8 @@ export function riepiloga([live, vendite, movimenti]) {
         const totale = tipo === 'VENDITA' ? contanti + pos : numero(r.importo ?? r.totale);
         const articoli = r.ARTICOLI ?? r.articoli ?? [];
         if (!Array.isArray(articoli)) throw new Error('Articoli ricevuti non validi.');
-        records.set(tipo + ':' + id, { tipo, contanti, pos, totale, articoli,
+        records.set(tipo + ':' + id, { id, tipo, contanti, pos, totale, articoli,
+            cliente: testo(r.CLIENTE ?? r.cliente ?? ''), puntiCaricati: punti(r.PUNTI_CARICATI), puntiScaricati: punti(r.PUNTI_SCARICATI),
             operatore: testo(r.OPERATORE ?? r.operatore ?? 'Sconosciuto'),
             ora: testo(r.ORA ?? r.ora ?? '-'), desc: testo(r.descrizione ?? r.causale ?? (tipo === 'ENTRATA' ? 'Entrata Extra' : 'Spesa/Uscita')) });
     }
@@ -58,6 +61,7 @@ export function riepiloga([live, vendite, movimenti]) {
             // viene trattata provvisoriamente come normale vendita, senza inventare resi.
             const venditaCommerciale = r.articoli.length === 0 || merce.length > 0;
             if (venditaCommerciale) { out.scontrini++; incassoScontrini += r.contanti + r.pos; }
+            r.reso = contieneReso; r.commerciale = venditaCommerciale;
             r.desc = !venditaCommerciale && contieneReso ? 'Reso / buono emesso' :
                 !venditaCommerciale ? 'Operazione senza merce' :
                 contieneReso ? 'Vendita con reso' : 'Scontrino Emesso' +
@@ -76,5 +80,7 @@ export function riepiloga([live, vendite, movimenti]) {
     }
     out.totale = out.contanti + out.pos + out.entrate - out.uscite;
     out.media = out.scontrini ? incassoScontrini / out.scontrini : 0;
+    // CRUSCOTTO_DETTAGLIO_VENDITE_V1: elenco completo per la vista Vendite.
+    out.registrazioni = [...records.values()];
     return out;
 }

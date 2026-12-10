@@ -56,18 +56,15 @@ export function renderAnalisi(contenitore, datiGiorno) {
     ];
     contenitore.replaceChildren();
     const griglia = document.createElement('div');
-    griglia.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;';
+    griglia.className = 'analisi-griglia';
     for (const [titolo, valore] of campi) {
-        const box = document.createElement('div');
-        box.style.cssText = 'border:1px solid rgba(255,204,0,.25);border-radius:9px;padding:12px;background:rgba(255,255,255,.04);';
-        const label = document.createElement('div');
-        label.style.cssText = 'font-size:12px;opacity:.8;'; label.textContent = titolo;
-        const strong = document.createElement('strong');
-        strong.style.cssText = 'display:block;margin-top:7px;font-size:18px;overflow-wrap:anywhere;'; strong.textContent = valore;
+        const box = document.createElement('div'); box.className = 'analisi-box';
+        const label = document.createElement('span'); label.textContent = titolo;
+        const strong = document.createElement('strong'); strong.textContent = valore;
         box.append(label, strong); griglia.append(box);
     }
     const nota = document.createElement('p');
-    nota.style.cssText = 'font-size:12px;opacity:.8;margin:12px 0 0;line-height:1.5;';
-    nota.textContent = `Analizzate ${d.venditeAnalizzate} vendite presenti nello storico sincronizzato. Valori BNS/VOU: importi delle righe scontrino, non riconciliazione dei saldi buoni. L'emissione buoni non è determinabile senza leggere l'archivio vouchers. Nessun valore modifica gli incassi V2.`;
+    nota.className = 'analisi-nota';
+    nota.textContent = `Analizzate ${d.venditeAnalizzate} vendite presenti nello storico sincronizzato. Valori BNS/VOU: importi delle righe scontrino, non riconciliazione dei saldi buoni. L'emissione buoni non è determinabile senza leggere l'archivio vouchers. Nessun valore modifica gli incassi.`;
     contenitore.append(griglia, nota);
 }
