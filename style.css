@@ -271,3 +271,14 @@ h2 + .righe { margin-top: 0; }
     .solo-verticale > span:last-child { color: var(--testo-2); }
     body { overflow: hidden; }
 }
+
+/* Avviso di aggiornamento (CRUSCOTTO_AGGIORNAMENTI_V1) */
+.avviso-aggiornamento { position: fixed; z-index: 90; top: calc(8px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 536px; margin: 0 auto;
+    background: var(--superficie); border: 1px solid var(--bordo-forte); border-radius: var(--raggio); box-shadow: 0 8px 28px rgba(0, 0, 0, .18); padding: 14px 16px; }
+.agg-testo strong { display: block; font-weight: 600; }
+.agg-testo span { display: block; font-size: 13px; color: var(--testo-2); }
+.agg-avvertenze { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--avviso-testo); }
+.agg-avvertenze li + li { margin-top: 4px; }
+.agg-azioni { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; }
+.agg-primario { border: 0; border-radius: 10px; background: var(--accento); color: #fff; font-weight: 600; padding: 9px 16px; }
+.agg-primario:disabled { opacity: .6; }

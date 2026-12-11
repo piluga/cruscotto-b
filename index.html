@@ -10,7 +10,7 @@
     <meta name="theme-color" content="#0f1214" media="(prefers-color-scheme: dark)">
     <link rel="apple-touch-icon" href="icone/dashboard192.png?v=teal-20261209">
     <link rel="icon" type="image/png" sizes="192x192" href="icone/dashboard192.png?v=teal-20261209">
-    <link rel="stylesheet" href="style.css?v=mobile-v1-20261210">
+    <link rel="stylesheet" href="style.css?v=aggiornamenti-v1-20261211">
 </head>
 <body>
     <header class="topbar">
@@ -104,6 +104,15 @@
             <div class="foglio-testa"><h2 id="foglio-titolo"></h2><button type="button" class="btn-testo" id="foglio-chiudi">Chiudi</button></div>
             <div class="foglio-corpo" id="foglio-corpo"></div>
         </section>
+    </div>
+
+    <div class="avviso-aggiornamento" id="avviso-aggiornamento" role="status" hidden>
+        <div class="agg-testo"><strong id="agg-titolo">Aggiornamento disponibile</strong><span id="agg-dettaglio">È pronta una nuova versione del cruscotto.</span></div>
+        <ul class="agg-avvertenze" id="agg-avvertenze" hidden></ul>
+        <div class="agg-azioni">
+            <button type="button" class="btn-testo" id="agg-dopo">Più tardi</button>
+            <button type="button" class="agg-primario" id="agg-ora">Aggiorna ora</button>
+        </div>
     </div>
 
     <div class="solo-verticale" id="solo-verticale" role="alert">

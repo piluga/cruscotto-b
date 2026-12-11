@@ -1,7 +1,7 @@
 // CRUSCOTTO_RESTYLING_V1 — interfaccia a schede: Oggi, Vendite, Clienti, Magazzino, Altro.
 // Sola lettura: nessuna scrittura su Firebase. Testi dei dati sempre tramite textContent.
 import { firebaseConfig } from './firebase-config.js?v=sicurezza-1';
-import { creaClient } from './firebase-client.js?v=uscite-v1-20261210';
+import { creaClient } from './firebase-client.js?v=aggiornamenti-v1-20261211';
 import { riepiloga } from './dati.js?v=dettaglio-vendite-v1-20261209';
 
 const client = creaClient(firebaseConfig);
@@ -479,6 +479,66 @@ async function provaRipristino() {
     await aggiorna();
 }
 etichetta(); mostraLogin('', false); provaRipristino().catch(console.warn);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
-    el('stato-pwa').textContent = 'Uso offline non disponibile; il cruscotto funziona comunque online.';
+// ---------- Aggiornamenti (CRUSCOTTO_AGGIORNAMENTI_V1) ----------
+// Una versione nuova si scarica da sola e attende: l'avviso propone di applicarla subito.
+// «Più tardi» la lascia in attesa: si applica alla chiusura completa dell'app, altrimenti l'avviso torna all'apertura.
+const CONTROLLO_MINIMO = 10 * 60 * 1000;
+let registrazioneSw = null, ultimoControllo = 0, avvisoRimandato = false, ricaricando = false;
+function avvertenzeAggiornamento() {
+    const avvertenze = [];
+    const scritto = ['uscita-importo', 'uscita-descrizione'].some(id => document.getElementById(id)?.value.trim());
+    const daConfermare = document.querySelector('.conferma-uscita') && !document.querySelector('.conferma-uscita').hidden;
+    if (scritto || daConfermare) avvertenze.push('Hai un’uscita di cassa non ancora inviata: andrà persa.');
+    if (client.autenticato && !client.persistente) avvertenze.push('Non hai attivato «Resta connesso»: dopo l’aggiornamento dovrai accedere di nuovo.');
+    return avvertenze;
+}
+function mostraAvvisoAggiornamento() {
+    if (avvisoRimandato || ricaricando || !registrazioneSw?.waiting || !navigator.serviceWorker.controller) return;
+    el('agg-titolo').textContent = 'Aggiornamento disponibile';
+    el('agg-dettaglio').textContent = 'È pronta una nuova versione del cruscotto.';
+    el('agg-avvertenze').hidden = true; el('agg-avvertenze').replaceChildren();
+    el('agg-ora').textContent = 'Aggiorna ora'; el('agg-dopo').textContent = 'Più tardi';
+    el('avviso-aggiornamento').dataset.passo = 'proposta';
+    el('avviso-aggiornamento').hidden = false;
+}
+function applicaAggiornamento() {
+    const attesa = registrazioneSw?.waiting;
+    if (!attesa) { el('avviso-aggiornamento').hidden = true; return; }
+    ricaricando = true; el('agg-ora').disabled = true; el('agg-ora').textContent = 'Aggiornamento…';
+    attesa.postMessage({ tipo: 'ATTIVA_AGGIORNAMENTO' });
+}
+function seguiInstallazione(reg) {
+    const nuovo = reg.installing;
+    nuovo?.addEventListener('statechange', () => { if (nuovo.state === 'installed') mostraAvvisoAggiornamento(); });
+}
+async function controllaAggiornamenti(forza = false) {
+    if (!registrazioneSw || (!forza && Date.now() - ultimoControllo < CONTROLLO_MINIMO)) return;
+    ultimoControllo = Date.now();
+    try { await registrazioneSw.update(); } catch { /* offline: si riprova al prossimo ritorno in primo piano */ }
+    mostraAvvisoAggiornamento();
+}
+el('agg-ora').addEventListener('click', () => {
+    const passo = el('avviso-aggiornamento').dataset.passo;
+    const avvertenze = passo === 'proposta' ? avvertenzeAggiornamento() : [];
+    if (!avvertenze.length) { applicaAggiornamento(); return; }
+    el('agg-titolo').textContent = 'Prima di aggiornare';
+    el('agg-dettaglio').textContent = 'L’app si ricaricherà:';
+    el('agg-avvertenze').replaceChildren(...avvertenze.map(a => nodo('li', a)));
+    el('agg-avvertenze').hidden = false;
+    el('agg-ora').textContent = 'Aggiorna comunque'; el('agg-dopo').textContent = 'Annulla';
+    el('avviso-aggiornamento').dataset.passo = 'conferma';
 });
+el('agg-dopo').addEventListener('click', () => { avvisoRimandato = true; el('avviso-aggiornamento').hidden = true; });
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (ricaricando) location.reload(); });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+        registrazioneSw = reg; ultimoControllo = Date.now();
+        reg.addEventListener('updatefound', () => seguiInstallazione(reg));
+        seguiInstallazione(reg);
+        mostraAvvisoAggiornamento();
+    }).catch(() => {
+        el('stato-pwa').textContent = 'Uso offline non disponibile; il cruscotto funziona comunque online.';
+    });
+    // Molti non chiudono mai l'app: si controlla anche al ritorno in primo piano, al massimo ogni 10 minuti.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) controllaAggiornamenti(); });
+}

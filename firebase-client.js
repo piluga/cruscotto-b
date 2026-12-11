@@ -206,5 +206,5 @@ export function creaClient(config, { fetchImpl = globalThis.fetch.bind(globalThi
         sessione = { uid: salvata.uid, refreshToken: salvata.refreshToken, idToken: '', expiresAt: 0 };
         try { await token(); return { uid: sessione.uid, email: emailSessione }; }
         catch { esci(); return null; }
-    }    return { configurato, accedi, esci, ripristina, leggiGiorno, leggiIntervallo, leggiArchivio, creaRichiestaUscita, get autenticato() { return Boolean(sessione); } };
+    }    return { configurato, accedi, esci, ripristina, leggiGiorno, leggiIntervallo, leggiArchivio, creaRichiestaUscita, get autenticato() { return Boolean(sessione); }, get persistente() { return ricordaSessione; } };
 }
