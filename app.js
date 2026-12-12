@@ -446,6 +446,9 @@ el('chiudi-dettaglio').addEventListener('click', () => { el('modal-dettaglio-ope
 el('foglio-chiudi').addEventListener('click', chiudiFogli);
 for (const id of ['modal-dettaglio-operatore', 'foglio']) el(id).addEventListener('click', e => { if (e.target.id === id) chiudiFogli(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') chiudiFogli(); });
+// CRUSCOTTO_NATIVA_V1: niente menu del tocco lungo, selezione o trascinamento fuori dai campi di testo.
+const campoTesto = t => t instanceof Element && !!t.closest('input, textarea');
+for (const tipo of ['contextmenu', 'selectstart', 'dragstart']) document.addEventListener(tipo, e => { if (!campoTesto(e.target)) e.preventDefault(); });
 // Niente zoom: iOS ignora user-scalable, quindi si ferma anche il gesto a due dita.
 for (const tipo of ['gesturestart', 'gesturechange']) document.addEventListener(tipo, e => e.preventDefault(), { passive: false });
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });

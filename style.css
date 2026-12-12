@@ -40,6 +40,11 @@
 * { box-sizing: border-box; }
 /* Solo scorrimento: niente zoom con due dita o doppio tocco. */
 html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* CRUSCOTTO_NATIVA_V1: come un'app, niente selezione del testo, menu del tocco lungo o trascinamento.
+   Restano selezionabili solo i campi in cui si scrive. */
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img, svg, a { -webkit-user-drag: none; }
 html, body {
     margin: 0;
     background: var(--sfondo);
@@ -48,7 +53,7 @@ html, body {
     font-size: 15px;
     line-height: 1.5;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: none;
+    overscroll-behavior: none;
 }
 body { min-height: 100vh; padding-bottom: calc(var(--nav-altezza) + env(safe-area-inset-bottom) + 16px); }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
@@ -282,3 +287,12 @@ h2 + .righe { margin-top: 0; }
 .agg-azioni { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; }
 .agg-primario { border: 0; border-radius: 10px; background: var(--accento); color: #fff; font-weight: 600; padding: 9px 16px; }
 .agg-primario:disabled { opacity: .6; }
+
+/* Risposta al tocco, come nei pulsanti delle app (CRUSCOTTO_NATIVA_V1) */
+button { transition: opacity .12s, transform .12s, background-color .12s; }
+.btn-primario:active:not(:disabled), .agg-primario:active:not(:disabled) { transform: scale(.98); opacity: .88; }
+.btn-testo:active:not(:disabled) { opacity: .55; }
+.filtri button:active, .andamento-tabs button:active { opacity: .7; }
+.vendita > button:active { background: var(--superficie-2); }
+.scheda-info a.telefono:active { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } .btn-primario:active, .agg-primario:active { transform: none; } }
