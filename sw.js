@@ -1,5 +1,5 @@
-const CACHE_NAME = 'cruscotto-b-swipe-v1-20261215';
-const ASSETS = ['./index.html', './avvio.js?v=locale-2', './style.css?v=swipe-v1-20261215', './app.js?v=swipe-v1-20261215', './firebase-client.js?v=aggiornamenti-v1-20261211',
+const CACHE_NAME = 'cruscotto-b-pagine-v1-20261216';
+const ASSETS = ['./index.html', './avvio.js?v=locale-2', './style.css?v=pagine-v1-20261216', './app.js?v=pagine-v1-20261216', './firebase-client.js?v=aggiornamenti-v1-20261211',
     './firebase-config.js?v=sicurezza-1', './dati.js?v=dettaglio-vendite-v1-20261209', './manifest.json', './icone/dashboard192.png?v=teal-20261209', './icone/dashboard512.png?v=teal-20261209'];
 const urls = new Set(ASSETS.map(path => new URL(path, self.location.href).href));
 self.addEventListener('install', event => {

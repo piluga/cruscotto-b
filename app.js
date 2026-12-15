@@ -300,25 +300,49 @@ function cambiaGiorno(delta) {
 
 // ---------- Navigazione ----------
 const VISTE = [['oggi', 'Oggi'], ['vendite', 'Vendite'], ['clienti', 'Clienti'], ['magazzino', 'Magazzino'], ['altro', 'Altro']];
-function mostraVista(nome) {
-    vista = nome;
-    for (const [chiave] of VISTE) el('vista-' + chiave).hidden = chiave !== nome;
-    for (const b of el('cruscotto-bottom-nav').children) {
-        if (b.dataset.vista === nome) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-    }
+// CRUSCOTTO_PAGINE_V1: le sezioni sono pagine affiancate in una striscia che si sposta, come nelle app.
+// Ogni pagina scorre per conto suo e solo se il contenuto non ci sta; la testata della data è condivisa
+// da Oggi e Vendite e si sposta insieme a loro.
+const ORDINE = VISTE.map(([chiave]) => chiave);
+function preparaVista(nome) {
     if ((nome === 'clienti' || nome === 'magazzino') && !archiviMontati.has(nome)) {
         archiviMontati.add(nome); montaArchivio(nome, el('contenuto-' + nome));
     }
-    const conData = nome === 'oggi' || nome === 'vendite';
-    el('barra-data').hidden = !conData; el('stato-dati').hidden = !conData;
-    window.scrollTo({ top: 0 });
+}
+// dx: spostamento del dito in pixel (0 a riposo). animato: scivola fino alla posizione invece di saltarci.
+function posiziona(dx = 0, animato = false) {
+    const i = ORDINE.indexOf(vista), pagine = el('pagine'), testata = el('testata-data');
+    for (const n of [pagine, testata]) n.classList.toggle('animato', animato);
+    if (!dx) {
+        pagine.style.transform = `translate3d(${-i * 100}%, 0, 0)`;
+        testata.style.transform = `translate3d(${i <= 1 ? 0 : -(i - 1) * 100}%, 0, 0)`;
+        return;
+    }
+    const w = pagine.clientWidth, spostamento = -i * w + dx;
+    pagine.style.transform = `translate3d(${spostamento}px, 0, 0)`;
+    // La testata resta ferma tra Oggi e Vendite e accompagna Vendite verso Clienti (o Oggi oltre il bordo).
+    testata.style.transform = `translate3d(${spostamento > 0 ? spostamento : Math.min(0, spostamento + w)}px, 0, 0)`;
+}
+function mostraVista(nome, animato = false) {
+    vista = nome;
+    for (const [chiave] of VISTE) el('vista-' + chiave).inert = chiave !== nome;
+    el('testata-data').inert = !['oggi', 'vendite'].includes(nome);
+    for (const b of el('cruscotto-bottom-nav').children) {
+        if (b.dataset.vista === nome) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    }
+    preparaVista(nome);
+    posiziona(0, animato);
 }
 function preparaNavigazione() {
     const nav = el('cruscotto-bottom-nav');
     for (const [chiave, testo] of VISTE) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'cruscotto-bottom-tab';
         b.dataset.vista = chiave; b.append(icona(chiave), nodo('span', testo));
-        b.addEventListener('click', () => { if (!el('main-container').hidden) mostraVista(chiave); });
+        b.addEventListener('click', () => {
+            if (el('main-container').hidden) return;
+            // Toccare la sezione già aperta la riporta all'inizio, come nelle app.
+            if (chiave === vista) el('vista-' + chiave).scrollTo({ top: 0, behavior: 'smooth' }); else mostraVista(chiave);
+        });
         nav.append(b);
     }
 }
@@ -454,64 +478,51 @@ for (const tipo of ['gesturestart', 'gesturechange']) document.addEventListener(
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 // CRUSCOTTO_SWIPE_V1: scorrendo in orizzontale si passa alla sezione accanto, con la pagina che segue il dito.
 // Il giorno si cambia con le frecce o scorrendo sulla barra della data.
-const ORDINE = VISTE.map(([chiave]) => chiave);
-let trascina = null, animazione = false;
+let trascina = null;
 // Vale su tutta la parte centrale dello schermo, anche sotto contenuti brevi; non su barre, fogli e campi.
 const fuoriSwipe = t => !(t instanceof Element) || !!t.closest('input, textarea, select, .filtri, #barra-data, .topbar, #cruscotto-bottom-nav, .foglio-sfondo, #login-panel, .avviso-aggiornamento, .solo-verticale');
 const sheetAperto = () => !el('foglio').hidden || !el('modal-dettaglio-operatore').hidden;
 document.addEventListener('touchstart', e => {
     trascina = null;
-    if (animazione || e.touches.length !== 1 || el('main-container').hidden || fuoriSwipe(e.target) || sheetAperto()) return;
+    if (e.touches.length !== 1 || el('main-container').hidden || fuoriSwipe(e.target) || sheetAperto()) return;
     const t = e.touches[0], ora = performance.now();
-    trascina = { x: t.clientX, y: t.clientY, dx: 0, asse: null, xPrima: t.clientX, tPrima: ora, velocita: 0 };
+    // Se la striscia sta ancora scivolando, la si riprende da dove si trova: niente salti.
+    const pagine = el('pagine'), w = pagine.clientWidth;
+    const attuale = new DOMMatrixReadOnly(getComputedStyle(pagine).transform).m41;
+    const base = attuale + ORDINE.indexOf(vista) * w;
+    trascina = { x: t.clientX - base, y: t.clientY, dx: base, asse: Math.abs(base) > 1 ? 'x' : null, xPrima: t.clientX, tPrima: ora, velocita: 0 };
+    if (trascina.asse === 'x') posiziona(base);
 }, { passive: true });
 document.addEventListener('touchmove', e => {
     if (!trascina || e.touches.length !== 1) return;
     const t = e.touches[0], dx = t.clientX - trascina.x, dy = t.clientY - trascina.y;
     if (!trascina.asse) {
-        if (Math.hypot(dx, dy) < 10) return;
+        if (Math.hypot(dx, dy) < 8) return;
         trascina.asse = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
-        if (trascina.asse === 'x') el('vista-' + vista).classList.add('trascinata');
     }
     if (trascina.asse !== 'x') return;
     if (e.cancelable) e.preventDefault(); // mentre si scorre di lato la pagina non sale e non scende
     const i = ORDINE.indexOf(vista), bordo = (dx > 0 && i === 0) || (dx < 0 && i === ORDINE.length - 1);
+    const vicina = ORDINE[i + (dx < 0 ? 1 : -1)];
+    if (vicina) preparaVista(vicina); // la pagina accanto è già pronta mentre entra
     trascina.dx = bordo ? dx / 4 : dx; // alla prima e all'ultima sezione la pagina resiste
     const ora = performance.now();
-    trascina.velocita = (t.clientX - trascina.xPrima) / Math.max(1, ora - trascina.tPrima);
+    trascina.velocita = .8 * ((t.clientX - trascina.xPrima) / Math.max(1, ora - trascina.tPrima)) + .2 * trascina.velocita;
     trascina.xPrima = t.clientX; trascina.tPrima = ora;
-    el('vista-' + vista).style.transform = `translateX(${trascina.dx}px)`;
+    posiziona(trascina.dx);
 }, { passive: false });
 function fineTrascina() {
     const s = trascina; trascina = null;
     if (!s || s.asse !== 'x') return;
-    const corrente = el('vista-' + vista); corrente.classList.remove('trascinata');
-    const larghezza = el('main-container').clientWidth, i = ORDINE.indexOf(vista);
-    const avanti = s.dx < 0 && (s.dx < -larghezza * .25 || s.velocita < -.45);
-    const indietro = s.dx > 0 && (s.dx > larghezza * .25 || s.velocita > .45);
+    const larghezza = el('pagine').clientWidth, i = ORDINE.indexOf(vista);
+    const avanti = s.dx < 0 && (s.dx < -larghezza * .35 || s.velocita < -.35);
+    const indietro = s.dx > 0 && (s.dx > larghezza * .35 || s.velocita > .35);
     const prossima = avanti ? ORDINE[i + 1] : indietro ? ORDINE[i - 1] : null;
-    if (!prossima) { corrente.style.transform = ''; return; } // torna al suo posto
-    vaiAVista(prossima, avanti ? 1 : -1);
-}
-function vaiAVista(nome, verso) {
-    const corrente = el('vista-' + vista), larghezza = el('main-container').clientWidth;
-    animazione = true;
-    corrente.classList.add('esce');
-    corrente.style.transform = `translateX(${-verso * larghezza}px)`;
-    const prosegui = () => {
-        corrente.classList.remove('esce'); corrente.style.transform = '';
-        mostraVista(nome);
-        const nuova = el('vista-' + nome);
-        nuova.classList.add(verso > 0 ? 'entra-da-destra' : 'entra-da-sinistra');
-        setTimeout(() => { nuova.classList.remove('entra-da-destra', 'entra-da-sinistra'); animazione = false; }, 220);
-    };
-    matchMedia('(prefers-reduced-motion: reduce)').matches ? prosegui() : setTimeout(prosegui, 160);
+    if (prossima) mostraVista(prossima, true); else posiziona(0, true); // altrimenti torna al suo posto
 }
 document.addEventListener('touchend', fineTrascina, { passive: true });
-document.addEventListener('touchcancel', () => {
-    if (trascina?.asse === 'x') { const v = el('vista-' + vista); v.classList.remove('trascinata'); v.style.transform = ''; }
-    trascina = null;
-}, { passive: true });
+document.addEventListener('touchcancel', () => { if (trascina?.asse === 'x') posiziona(0, true); trascina = null; }, { passive: true });
+window.addEventListener('resize', () => { if (!trascina) posiziona(); });
 let toccoData = null;
 el('barra-data').addEventListener('touchstart', e => { const t = e.touches[0]; toccoData = { x: t.clientX, y: t.clientY }; }, { passive: true });
 el('barra-data').addEventListener('touchend', e => {
@@ -531,6 +542,9 @@ el('giorno-dopo').append(icona('destra'));
 document.querySelector('.accesso-logo').append(icona('logo'));
 document.querySelector('#solo-verticale .icona').innerHTML = ICONE.ruota;
 preparaNavigazione(); preparaFiltri(); preparaAltro();
+// Le pagine Oggi e Vendite partono sotto la testata della data, qualunque sia la sua altezza.
+const altezzaData = () => el('main-container').style.setProperty('--altezza-data', el('testata-data').offsetHeight + 'px');
+if ('ResizeObserver' in window) new ResizeObserver(altezzaData).observe(el('testata-data')); else window.addEventListener('resize', altezzaData);
 async function provaRipristino() {
     const recuperata = await client.ripristina();
     if (!recuperata) return;

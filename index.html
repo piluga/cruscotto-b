@@ -15,7 +15,7 @@
     <meta name="apple-mobile-web-app-title" content="Cruscotto B">
     <link rel="apple-touch-icon" href="icone/dashboard192.png?v=teal-20261209">
     <link rel="icon" type="image/png" sizes="192x192" href="icone/dashboard192.png?v=teal-20261209">
-    <link rel="stylesheet" href="style.css?v=swipe-v1-20261215">
+    <link rel="stylesheet" href="style.css?v=pagine-v1-20261216">
 </head>
 <body>
     <header class="topbar">
@@ -42,57 +42,61 @@
     </section>
 
     <main id="main-container" hidden>
-        <div class="barra-data" id="barra-data">
-            <button type="button" class="btn-icona" id="giorno-prima" aria-label="Giorno precedente" disabled></button>
-            <span id="label-data">Caricamento…</span>
-            <button type="button" class="btn-icona" id="giorno-dopo" aria-label="Giorno successivo" disabled></button>
+        <div class="testata-data" id="testata-data">
+            <div class="barra-data" id="barra-data">
+                <button type="button" class="btn-icona" id="giorno-prima" aria-label="Giorno precedente" disabled></button>
+                <span id="label-data">Caricamento…</span>
+                <button type="button" class="btn-icona" id="giorno-dopo" aria-label="Giorno successivo" disabled></button>
+            </div>
+            <p id="stato-dati" class="stato-dati" role="status" aria-live="polite"></p>
         </div>
-        <p id="stato-dati" class="stato-dati" role="status" aria-live="polite"></p>
 
-        <section class="vista" id="vista-oggi" aria-label="Oggi">
-            <p class="etichetta">Incasso totale</p>
-            <p class="valore-grande" id="ui-totale">—</p>
-            <p class="confronto" id="ui-confronto"></p>
-            <div class="griglia-kpi">
-                <div class="kpi"><span>Contanti</span><strong id="ui-contanti">—</strong></div>
-                <div class="kpi"><span>POS</span><strong id="ui-pos">—</strong></div>
-                <div class="kpi"><span>Scontrini</span><strong id="ui-scontrini">—</strong></div>
-                <div class="kpi"><span>Scontrino medio</span><strong id="ui-media">—</strong></div>
-            </div>
-            <div class="righe">
-                <div class="riga"><span>Entrate extra</span><strong class="positivo" id="ui-entrate">—</strong></div>
-                <div class="riga"><span>Uscite di cassa</span><strong class="negativo" id="ui-uscite">—</strong></div>
-            </div>
-            <h2>Operatori</h2>
-            <div class="righe" id="lista-operatori"></div>
-        </section>
+        <div class="pagine" id="pagine">
+            <section class="vista" id="vista-oggi" aria-label="Oggi">
+                <p class="etichetta">Incasso totale</p>
+                <p class="valore-grande" id="ui-totale">—</p>
+                <p class="confronto" id="ui-confronto"></p>
+                <div class="griglia-kpi">
+                    <div class="kpi"><span>Contanti</span><strong id="ui-contanti">—</strong></div>
+                    <div class="kpi"><span>POS</span><strong id="ui-pos">—</strong></div>
+                    <div class="kpi"><span>Scontrini</span><strong id="ui-scontrini">—</strong></div>
+                    <div class="kpi"><span>Scontrino medio</span><strong id="ui-media">—</strong></div>
+                </div>
+                <div class="righe">
+                    <div class="riga"><span>Entrate extra</span><strong class="positivo" id="ui-entrate">—</strong></div>
+                    <div class="riga"><span>Uscite di cassa</span><strong class="negativo" id="ui-uscite">—</strong></div>
+                </div>
+                <h2>Operatori</h2>
+                <div class="righe" id="lista-operatori"></div>
+            </section>
 
-        <section class="vista" id="vista-vendite" aria-label="Vendite" hidden>
-            <div class="intestazione-vista"><h1>Vendite</h1><span id="vendite-conteggio"></span></div>
-            <div class="filtri" id="filtri-vendite" role="group" aria-label="Filtra le vendite"></div>
-            <div id="lista-vendite"></div>
-        </section>
+            <section class="vista" id="vista-vendite" aria-label="Vendite">
+                <div class="intestazione-vista"><h1>Vendite</h1><span id="vendite-conteggio"></span></div>
+                <div class="filtri" id="filtri-vendite" role="group" aria-label="Filtra le vendite"></div>
+                <div id="lista-vendite"></div>
+            </section>
 
-        <section class="vista" id="vista-clienti" aria-label="Clienti" hidden>
-            <div class="intestazione-vista"><h1>Clienti</h1></div>
-            <div id="contenuto-clienti"></div>
-        </section>
+            <section class="vista" id="vista-clienti" aria-label="Clienti">
+                <div class="intestazione-vista"><h1>Clienti</h1></div>
+                <div id="contenuto-clienti"></div>
+            </section>
 
-        <section class="vista" id="vista-magazzino" aria-label="Magazzino" hidden>
-            <div class="intestazione-vista"><h1>Magazzino</h1></div>
-            <div id="contenuto-magazzino"></div>
-        </section>
+            <section class="vista" id="vista-magazzino" aria-label="Magazzino">
+                <div class="intestazione-vista"><h1>Magazzino</h1></div>
+                <div id="contenuto-magazzino"></div>
+            </section>
 
-        <section class="vista" id="vista-altro" aria-label="Altro" hidden>
-            <div class="intestazione-vista"><h1>Altro</h1></div>
-            <div class="account">
-                <span class="avatar" id="avatar" aria-hidden="true"></span>
-                <div><strong id="utente"></strong><span>Account direzione</span></div>
-            </div>
-            <div class="menu" id="menu-altro"></div>
-            <p id="stato-pwa" class="nota" role="status"></p>
-            <button type="button" class="btn-esci" id="btn-esci">Esci dall’account</button>
-        </section>
+            <section class="vista" id="vista-altro" aria-label="Altro">
+                <div class="intestazione-vista"><h1>Altro</h1></div>
+                <div class="account">
+                    <span class="avatar" id="avatar" aria-hidden="true"></span>
+                    <div><strong id="utente"></strong><span>Account direzione</span></div>
+                </div>
+                <div class="menu" id="menu-altro"></div>
+                <p id="stato-pwa" class="nota" role="status"></p>
+                <button type="button" class="btn-esci" id="btn-esci">Esci dall’account</button>
+            </section>
+        </div>
     </main>
 
     <nav id="cruscotto-bottom-nav" aria-label="Sezioni del cruscotto" hidden></nav>
