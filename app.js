@@ -452,15 +452,72 @@ for (const tipo of ['contextmenu', 'selectstart', 'dragstart']) document.addEven
 // Niente zoom: iOS ignora user-scalable, quindi si ferma anche il gesto a due dita.
 for (const tipo of ['gesturestart', 'gesturechange']) document.addEventListener(tipo, e => e.preventDefault(), { passive: false });
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
-let touch = null;
-el('main-container').addEventListener('touchstart', e => {
-    if (e.target.closest('button, input, .filtri') || !['oggi', 'vendite'].includes(vista)) return;
-    const t = e.changedTouches[0]; touch = { x: t.screenX, y: t.screenY };
+// CRUSCOTTO_SWIPE_V1: scorrendo in orizzontale si passa alla sezione accanto, con la pagina che segue il dito.
+// Il giorno si cambia con le frecce o scorrendo sulla barra della data.
+const ORDINE = VISTE.map(([chiave]) => chiave);
+let trascina = null, animazione = false;
+// Vale su tutta la parte centrale dello schermo, anche sotto contenuti brevi; non su barre, fogli e campi.
+const fuoriSwipe = t => !(t instanceof Element) || !!t.closest('input, textarea, select, .filtri, #barra-data, .topbar, #cruscotto-bottom-nav, .foglio-sfondo, #login-panel, .avviso-aggiornamento, .solo-verticale');
+const sheetAperto = () => !el('foglio').hidden || !el('modal-dettaglio-operatore').hidden;
+document.addEventListener('touchstart', e => {
+    trascina = null;
+    if (animazione || e.touches.length !== 1 || el('main-container').hidden || fuoriSwipe(e.target) || sheetAperto()) return;
+    const t = e.touches[0], ora = performance.now();
+    trascina = { x: t.clientX, y: t.clientY, dx: 0, asse: null, xPrima: t.clientX, tPrima: ora, velocita: 0 };
 }, { passive: true });
-el('main-container').addEventListener('touchend', e => {
-    if (!touch) return;
-    const t = e.changedTouches[0], dx = t.screenX - touch.x, dy = t.screenY - touch.y; touch = null;
-    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy)) cambiaGiorno(dx < 0 ? 1 : -1);
+document.addEventListener('touchmove', e => {
+    if (!trascina || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - trascina.x, dy = t.clientY - trascina.y;
+    if (!trascina.asse) {
+        if (Math.hypot(dx, dy) < 10) return;
+        trascina.asse = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+        if (trascina.asse === 'x') el('vista-' + vista).classList.add('trascinata');
+    }
+    if (trascina.asse !== 'x') return;
+    if (e.cancelable) e.preventDefault(); // mentre si scorre di lato la pagina non sale e non scende
+    const i = ORDINE.indexOf(vista), bordo = (dx > 0 && i === 0) || (dx < 0 && i === ORDINE.length - 1);
+    trascina.dx = bordo ? dx / 4 : dx; // alla prima e all'ultima sezione la pagina resiste
+    const ora = performance.now();
+    trascina.velocita = (t.clientX - trascina.xPrima) / Math.max(1, ora - trascina.tPrima);
+    trascina.xPrima = t.clientX; trascina.tPrima = ora;
+    el('vista-' + vista).style.transform = `translateX(${trascina.dx}px)`;
+}, { passive: false });
+function fineTrascina() {
+    const s = trascina; trascina = null;
+    if (!s || s.asse !== 'x') return;
+    const corrente = el('vista-' + vista); corrente.classList.remove('trascinata');
+    const larghezza = el('main-container').clientWidth, i = ORDINE.indexOf(vista);
+    const avanti = s.dx < 0 && (s.dx < -larghezza * .25 || s.velocita < -.45);
+    const indietro = s.dx > 0 && (s.dx > larghezza * .25 || s.velocita > .45);
+    const prossima = avanti ? ORDINE[i + 1] : indietro ? ORDINE[i - 1] : null;
+    if (!prossima) { corrente.style.transform = ''; return; } // torna al suo posto
+    vaiAVista(prossima, avanti ? 1 : -1);
+}
+function vaiAVista(nome, verso) {
+    const corrente = el('vista-' + vista), larghezza = el('main-container').clientWidth;
+    animazione = true;
+    corrente.classList.add('esce');
+    corrente.style.transform = `translateX(${-verso * larghezza}px)`;
+    const prosegui = () => {
+        corrente.classList.remove('esce'); corrente.style.transform = '';
+        mostraVista(nome);
+        const nuova = el('vista-' + nome);
+        nuova.classList.add(verso > 0 ? 'entra-da-destra' : 'entra-da-sinistra');
+        setTimeout(() => { nuova.classList.remove('entra-da-destra', 'entra-da-sinistra'); animazione = false; }, 220);
+    };
+    matchMedia('(prefers-reduced-motion: reduce)').matches ? prosegui() : setTimeout(prosegui, 160);
+}
+document.addEventListener('touchend', fineTrascina, { passive: true });
+document.addEventListener('touchcancel', () => {
+    if (trascina?.asse === 'x') { const v = el('vista-' + vista); v.classList.remove('trascinata'); v.style.transform = ''; }
+    trascina = null;
+}, { passive: true });
+let toccoData = null;
+el('barra-data').addEventListener('touchstart', e => { const t = e.touches[0]; toccoData = { x: t.clientX, y: t.clientY }; }, { passive: true });
+el('barra-data').addEventListener('touchend', e => {
+    if (!toccoData) return;
+    const t = e.changedTouches[0], dx = t.clientX - toccoData.x, dy = t.clientY - toccoData.y; toccoData = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) cambiaGiorno(dx < 0 ? 1 : -1);
 }, { passive: true });
 window.addEventListener('offline', () => { if (client.autenticato) { annullaRichiesta(); pulisci(); stato('Sei offline. Riconnettiti per consultare gli incassi.', true); } });
 window.addEventListener('online', aggiorna);
