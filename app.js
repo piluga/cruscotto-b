@@ -1,8 +1,8 @@
 // CRUSCOTTO_RESTYLING_V1 — interfaccia a schede: Oggi, Vendite, Clienti, Magazzino, Altro.
 // Sola lettura: nessuna scrittura su Firebase. Testi dei dati sempre tramite textContent.
 import { firebaseConfig } from './firebase-config.js?v=sicurezza-1';
-import { creaClient } from './firebase-client.js?v=aggiornamenti-v1-20261211';
-import { riepiloga } from './dati.js?v=dettaglio-vendite-v1-20261209';
+import { creaClient } from './firebase-client.js?v=nuovi-clienti-v1-20261218';
+import { riepiloga, contaNuoviClienti, testoNuovi } from './dati.js?v=nuovi-clienti-v1-20261218';
 
 const client = creaClient(firebaseConfig);
 const el = id => document.getElementById(id);
@@ -11,9 +11,15 @@ const giorno = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '
 let dataOsservata = new Date(), richiesta = null, versione = 0, dati = null, loginVersione = 0;
 let analisiDatiGiorno = null, vista = 'oggi', filtro = 'tutte', chiusuraFoglio = null;
 // CRUSCOTTO_ARCHIVI_V1: Clienti, Magazzino e Chiusure Z caricati solo all'apertura.
-const MODULO_ARCHIVI = './consultazione.js?v=archivi-v1-20261209';
-let archiviMontati = new Set(), moduloArchiviUsato = false;
+const MODULO_ARCHIVI = './consultazione.js?v=nuovi-clienti-v1-20261218';
+let archiviMontati = new Set(), moduloArchiviUsato = false, schedaClienti = null;
 const leggiArchivio = nome => client.leggiArchivio(nome);
+// CRUSCOTTO_NUOVI_CLIENTI_V1: il primo acquisto lo riconosce la cassa, qui si contano solo i segni ricevuti.
+async function nuoviClienti() {
+    const oggi = giorno(new Date());
+    const n = contaNuoviClienti(await client.leggiVenditeMese(oggi.slice(0, 7)), oggi);
+    return { oggi: testoNuovi(n.oggi), mese: testoNuovi(n.mese), mancanti: n.mese.mancanti };
+}
 async function montaArchivio(nomeVista, contenitore) {
     contenitore.textContent = 'Caricamento…';
     try {
@@ -21,7 +27,8 @@ async function montaArchivio(nomeVista, contenitore) {
         const mod = await import(MODULO_ARCHIVI);
         if (!client.autenticato || !contenitore.isConnected) return;
         const monta = { clienti: mod.montaClienti, magazzino: mod.montaMagazzino, chiusure: mod.montaChiusure }[nomeVista];
-        monta(contenitore, { leggi: leggiArchivio, autenticato: () => client.autenticato });
+        const scheda = monta(contenitore, { leggi: leggiArchivio, autenticato: () => client.autenticato, nuovi: nuoviClienti });
+        if (nomeVista === 'clienti') schedaClienti = scheda;
     } catch (err) {
         archiviMontati.delete(nomeVista);
         contenitore.textContent = 'Sezione non disponibile. ' + (err?.message || '');
@@ -37,7 +44,7 @@ async function apriUscita(contenitore) {
     } catch (err) { contenitore.textContent = 'Sezione non disponibile. ' + (err?.message || ''); }
 }
 function svuotaArchivi() {
-    archiviMontati = new Set();
+    archiviMontati = new Set(); schedaClienti = null;
     el('contenuto-clienti').replaceChildren(); el('contenuto-magazzino').replaceChildren();
     if (moduloArchiviUsato) import(MODULO_ARCHIVI).then(mod => mod.svuota()).catch(() => {});
 }
@@ -184,10 +191,11 @@ async function confronta(data, turno) {
 }
 
 // ---------- Vista Vendite ----------
-const FILTRI = [['tutte', 'Tutte'], ['contanti', 'Contanti'], ['pos', 'POS'], ['resi', 'Resi'], ['movimenti', 'Entrate e uscite']];
+const FILTRI = [['tutte', 'Tutte'], ['contanti', 'Contanti'], ['pos', 'POS'], ['nuovi', 'Nuovi clienti'], ['resi', 'Resi'], ['movimenti', 'Entrate e uscite']];
 function passaFiltro(r) {
     if (filtro === 'contanti') return r.tipo === 'VENDITA' && r.contanti !== 0;
     if (filtro === 'pos') return r.tipo === 'VENDITA' && r.pos !== 0;
+    if (filtro === 'nuovi') return r.nuovoCliente === true;
     if (filtro === 'resi') return r.tipo === 'VENDITA' && r.reso;
     if (filtro === 'movimenti') return r.tipo !== 'VENDITA';
     return true;
@@ -209,7 +217,8 @@ function schedaVendita(r) {
         if (r.puntiCaricati) dettagli.push(`+${r.puntiCaricati} punti`);
         if (r.puntiScaricati) dettagli.push(`−${r.puntiScaricati} punti`);
         if (r.reso) titolo.append(nodo('span', 'Reso', 'etichetta-tipo reso'));
-        importo = euro(r.totale); if (r.totale < 0) classe = 'negativo';
+        if (r.nuovoCliente) { box.classList.add('nuovo'); titolo.append(nodo('span', 'Nuovo cliente', 'etichetta-tipo nuovo')); }
+        importo = euro(r.totale); if (r.totale < 0) classe = 'negativo'; else if (r.nuovoCliente) classe = 'positivo';
     } else {
         titolo.append(nodo('span', r.tipo === 'USCITA' ? 'Uscita' : 'Entrata', 'etichetta-tipo'));
         dettagli.push(r.desc);
@@ -246,13 +255,17 @@ function schedaVendita(r) {
 }
 function mostraVendite() {
     const lista = el('lista-vendite'); lista.replaceChildren();
+    el('filtri-vendite').querySelector('[data-filtro="nuovi"]').textContent = 'Nuovi clienti' + (dati ? ': ' + (testoNuovi(dati.nuoviClienti) ?? '—') : '');
     if (!dati) return;
     const tutte = dati.registrazioni;
     const vendite = tutte.filter(r => r.tipo === 'VENDITA').length;
     el('vendite-conteggio').textContent = `${vendite} ${vendite === 1 ? 'vendita' : 'vendite'}`;
     const visibili = tutte.filter(passaFiltro).sort((a, b) => b.ora.localeCompare(a.ora));
     for (const r of visibili) lista.append(schedaVendita(r));
-    if (!visibili.length) lista.append(nodo('p', filtro === 'tutte' ? 'Nessuna vendita in questa giornata.' : 'Nessuna voce con questo filtro.', 'vuoto'));
+    const mancanti = dati.nuoviClienti.mancanti;
+    if (filtro === 'nuovi' && mancanti) lista.append(nodo('p', mancanti === 1 ? 'Per 1 vendita di questa giornata il dato della cassa non è disponibile.' :
+        `Per ${mancanti} vendite di questa giornata il dato della cassa non è disponibile.`, 'vuoto'));
+    else if (!visibili.length) lista.append(nodo('p', filtro === 'tutte' ? 'Nessuna vendita in questa giornata.' : 'Nessuna voce con questo filtro.', 'vuoto'));
 }
 function preparaFiltri() {
     const box = el('filtri-vendite');
@@ -331,6 +344,7 @@ function mostraVista(nome, animato = false) {
         if (b.dataset.vista === nome) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     }
     preparaVista(nome);
+    if (nome === 'clienti') schedaClienti?.aggiornaNuovi();
     posiziona(0, animato);
 }
 function preparaNavigazione() {

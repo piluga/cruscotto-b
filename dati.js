@@ -11,6 +11,23 @@ function voci(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Archivio ricevuto non valido.');
     return Object.entries(value);
 }
+const segnoNuovo = r => typeof r.nuovo_cliente === 'boolean' ? r.nuovo_cliente : null;
+const conta = segni => ({ nuovi: segni.filter(Boolean).length, mancanti: segni.filter(s => s === null).length });
+// Testo del conteggio: «almeno N» se qualche vendita non ha il segno della cassa (altra postazione, giorni vecchi);
+// null se senza il segno non si conosce nessun nuovo cliente: mai uno zero che potrebbe essere sbagliato.
+export const testoNuovi = ({ nuovi, mancanti }) => !mancanti ? String(nuovi) : nuovi ? `almeno ${nuovi}` : null;
+// Nuovi clienti di oggi e del mese dalle righe live { giorno: { id: riga } }.
+export function contaNuoviClienti(giorni, oggi) {
+    const segni = { oggi: [], mese: [] };
+    for (const [giorno, righe] of Object.entries(giorni || {})) {
+        if (!giorno.startsWith(oggi.slice(0, 7))) continue;
+        for (const r of Object.values(righe || {})) {
+            if (!r || typeof r !== 'object' || (r.tipo || 'VENDITA') !== 'VENDITA') continue;
+            segni.mese.push(segnoNuovo(r)); if (giorno === oggi) segni.oggi.push(segnoNuovo(r));
+        }
+    }
+    return { oggi: conta(segni.oggi), mese: conta(segni.mese) };
+}
 export function riepiloga([live, vendite, movimenti]) {
     const records = new Map();
     function aggiungi(key, r, fonte) {
@@ -24,7 +41,10 @@ export function riepiloga([live, vendite, movimenti]) {
         const totale = tipo === 'VENDITA' ? contanti + pos : numero(r.importo ?? r.totale);
         const articoli = r.ARTICOLI ?? r.articoli ?? [];
         if (!Array.isArray(articoli)) throw new Error('Articoli ricevuti non validi.');
-        records.set(tipo + ':' + id, { id, tipo, contanti, pos, totale, articoli,
+        // CRUSCOTTO_NUOVI_CLIENTI_V1: il segno lo calcola la cassa e sta solo nella riga live; null = non ancora calcolato.
+        const chiave = tipo + ':' + id;
+        const nuovoCliente = tipo !== 'VENDITA' ? null : fonte === 'live' ? segnoNuovo(r) : records.get(chiave)?.nuovoCliente ?? null;
+        records.set(chiave, { nuovoCliente, id, tipo, contanti, pos, totale, articoli,
             cliente: testo(r.CLIENTE ?? r.cliente ?? ''), puntiCaricati: punti(r.PUNTI_CARICATI), puntiScaricati: punti(r.PUNTI_SCARICATI),
             operatore: testo(r.OPERATORE ?? r.operatore ?? 'Sconosciuto'),
             ora: testo(r.ORA ?? r.ora ?? '-'), desc: testo(r.descrizione ?? r.causale ?? (tipo === 'ENTRATA' ? 'Entrata Extra' : 'Spesa/Uscita')) });
@@ -82,5 +102,6 @@ export function riepiloga([live, vendite, movimenti]) {
     out.media = out.scontrini ? incassoScontrini / out.scontrini : 0;
     // CRUSCOTTO_DETTAGLIO_VENDITE_V1: elenco completo per la vista Vendite.
     out.registrazioni = [...records.values()];
+    out.nuoviClienti = conta(out.registrazioni.filter(r => r.tipo === 'VENDITA').map(r => r.nuovoCliente));
     return out;
 }

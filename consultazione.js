@@ -38,7 +38,7 @@ async function carica(nome, leggi, forza) {
 }
 
 // Struttura comune: ricerca facoltativa, stato, elenco, pulsante per ricaricare.
-function monta(container, { nome, leggi, autenticato, ricerca, cerca, ordina, voce, limite = 60, nomeVoci }) {
+function monta(container, { nome, leggi, autenticato, testata = null, alRicarica, ricerca, cerca, ordina, voce, limite = 60, nomeVoci }) {
     container.replaceChildren();
     const testa = nodo('div', '', 'consulta-testa');
     let campo = null;
@@ -48,6 +48,7 @@ function monta(container, { nome, leggi, autenticato, ricerca, cerca, ordina, vo
         campo.setAttribute('aria-label', ricerca); campo.autocomplete = 'off';
         testa.append(campo);
     }
+    if (testata) testa.append(testata);
     const stato = nodo('p', '', 'consulta-stato');
     const lista = nodo('div', '', 'consulta-lista');
     const ricarica = nodo('button', 'Ricarica elenco', 'btn-testo'); ricarica.type = 'button';
@@ -83,14 +84,36 @@ function monta(container, { nome, leggi, autenticato, ricerca, cerca, ordina, vo
         }
     }
     campo?.addEventListener('input', disegna);
-    ricarica.addEventListener('click', () => { ricarica.textContent = 'Ricarica elenco'; avvia(true); });
+    ricarica.addEventListener('click', () => { ricarica.textContent = 'Ricarica elenco'; avvia(true); alRicarica?.(); });
     avvia(false);
     return { ricarica: () => avvia(true) };
 }
 
 // ---------- Clienti (rubrica ridotta) ----------
-export function montaClienti(container, { leggi, autenticato }) {
-    return monta(container, {
+// CRUSCOTTO_NUOVI_CLIENTI_V1: contatore sopra l'elenco. `nuovi` restituisce { oggi, mese, mancanti }: testi già pronti, null = dato non disponibile.
+function contatoreNuovi(nuovi, autenticato) {
+    const box = nodo('p', 'Nuovi clienti: …', 'nuovi-clienti'); box.setAttribute('role', 'status');
+    let seq = 0, quando = 0;
+    async function aggiorna(forza) {
+        if (!autenticato() || (!forza && Date.now() - quando < 60000)) return;
+        const mio = ++seq; quando = Date.now();
+        try {
+            const n = await nuovi();
+            if (mio !== seq || !box.isConnected) return;
+            if (n.oggi === null && n.mese === null) { box.textContent = 'Nuovi clienti: dato non ancora disponibile'; return; }
+            const numero = v => nodo('strong', v ?? 'non ancora disponibile');
+            box.replaceChildren('Nuovi clienti: oggi ', numero(n.oggi), ' · questo mese ', numero(n.mese));
+            if (n.mancanti) box.append(nodo('span', n.mancanti === 1 ? 'Manca il dato della cassa per 1 vendita del mese.' : `Manca il dato della cassa per ${n.mancanti} vendite del mese.`, 'nuovi-nota'));
+        } catch {
+            if (mio === seq && box.isConnected) { quando = 0; box.textContent = 'Nuovi clienti: impossibile leggere il dato'; }
+        }
+    }
+    return { box, aggiorna };
+}
+export function montaClienti(container, { leggi, autenticato, nuovi }) {
+    const contatore = contatoreNuovi(nuovi, autenticato);
+    const elenco = monta(container, {
+        testata: contatore.box, alRicarica: () => contatore.aggiorna(true),
         nome: 'rubrica_cruscotto', leggi, autenticato, nomeVoci: 'clienti',
         ricerca: 'Nome, telefono o tessera',
         cerca: (c, k) => [c.nome, c.telefono, c.scheda ?? k],
@@ -118,6 +141,8 @@ export function montaClienti(container, { leggi, autenticato }) {
             return box;
         }
     });
+    contatore.aggiorna(true);
+    return { ...elenco, aggiornaNuovi: () => contatore.aggiorna(false) };
 }
 
 // ---------- Magazzino ----------

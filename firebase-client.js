@@ -177,6 +177,22 @@ export function creaClient(config, { fetchImpl = globalThis.fetch.bind(globalThi
         if (dati !== null && (typeof dati !== 'object' || Array.isArray(dati))) throw new ErroreFirebase('RISPOSTA', 'Archivio ricevuto non valido.');
         return dati;
     }
+    // CRUSCOTTO_NUOVI_CLIENTI_V1: righe live di un mese (ora, operatore, importi e segno; nessun dato del cliente).
+    async function leggiVenditeMese(mese, { signal } = {}) {
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(mese))) throw new Error('Mese non valido.');
+        const gen = generazione;
+        const idToken = await token();
+        if (gen !== generazione) throw erroreSessione();
+        const url = new URL('vendite_live.json', new URL('/', config.databaseURL));
+        url.searchParams.set('auth', idToken);
+        url.searchParams.set('orderBy', JSON.stringify('$key'));
+        url.searchParams.set('startAt', JSON.stringify(mese + '-01'));
+        url.searchParams.set('endAt', JSON.stringify(mese + '-31'));
+        const dati = await richiesta(url.href, {}, signal);
+        if (gen !== generazione) throw erroreSessione();
+        if (dati !== null && (typeof dati !== 'object' || Array.isArray(dati))) throw new ErroreFirebase('RISPOSTA', 'Archivio ricevuto non valido.');
+        return dati;
+    }
     // CRUSCOTTO_USCITE_V1: l'unica scrittura consentita al cruscotto. Crea una richiesta che la cassa registra;
     // le regole ammettono solo la creazione (mai modifica o cancellazione) con questi campi.
     const ID_RICHIESTA = /^U[A-Za-z0-9_-]{6,40}$/;
@@ -206,5 +222,5 @@ export function creaClient(config, { fetchImpl = globalThis.fetch.bind(globalThi
         sessione = { uid: salvata.uid, refreshToken: salvata.refreshToken, idToken: '', expiresAt: 0 };
         try { await token(); return { uid: sessione.uid, email: emailSessione }; }
         catch { esci(); return null; }
-    }    return { configurato, accedi, esci, ripristina, leggiGiorno, leggiIntervallo, leggiArchivio, creaRichiestaUscita, get autenticato() { return Boolean(sessione); }, get persistente() { return ricordaSessione; } };
+    }    return { configurato, accedi, esci, ripristina, leggiGiorno, leggiIntervallo, leggiArchivio, leggiVenditeMese, creaRichiestaUscita, get autenticato() { return Boolean(sessione); }, get persistente() { return ricordaSessione; } };
 }
